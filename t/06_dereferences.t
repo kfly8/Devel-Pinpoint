@@ -54,6 +54,7 @@ marks_are 'a chain of subscripts' => (
     '$user->{tags}[$i - 1]{b}{c}'                 => '$user->{tags}[$i - 1] is "a"',
     '$user->{$key}{x}'                            => '$user->{$key} is ARRAY reference',
     'no warnings; $user->{tags}[$none]{b}'        => '$user->{tags}[$none] is "a"',
+    'join ",", "text", nothing()->{x}[0]'         => 'nothing() is undef',
     '$h{a}{b}'                                    => '$h{a} is "text"',
     '$config{db}[0]'                              => '$config{db} is "main"',
     '$global->{tags}{x}'                          => '$global->{tags} is ARRAY reference',

@@ -159,10 +159,17 @@ static SV *next_value(pTHX_ SV *container, UV actions, const UNOP_AUX_item **ite
     return element_of(aTHX_ container, index_of(aTHX_ *item, index_type, SvTYPE(container) == SVt_PVHV, pad));
 }
 
+/* What a multideref starts from in f()->{a}[0]. Before 5.40, perl has taken it off the stack at this time, but it is still there. */
+#if PERL_VERSION_GE(5, 40, 0)
+#  define VALUE_FOR_MULTIDEREF(values) ((values).count > 0 ? (values).top[0] : NULL)
+#else
+#  define VALUE_FOR_MULTIDEREF(values) ((values).top[1])
+#endif
+
 /* What an action of a multideref works on: a variable, what is on the stack, or what the action before has found */
 static SV *subject_of(int action, const UNOP_AUX_item **item, SV **pad, values_t values, SV *found) {
     switch (action) {
-        case MDEREF_AV_pop_rv2av_aelem: case MDEREF_HV_pop_rv2hv_helem: return values.count > 0 ? values.top[0] : NULL;
+        case MDEREF_AV_pop_rv2av_aelem: case MDEREF_HV_pop_rv2hv_helem: return VALUE_FOR_MULTIDEREF(values);
         case MDEREF_AV_vivify_rv2av_aelem: case MDEREF_HV_vivify_rv2hv_helem: return found;
         default: ++*item;
     }
