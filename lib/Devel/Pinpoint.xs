@@ -54,20 +54,37 @@ static AV *operands_of(pTHX_ const OP *op, values_t values) {
     return operands;
 }
 
+typedef enum { IS_DEFINED, IS_UNDEFINED, IS_UNKNOWN } state_t;
+
+/* What a tied variable returns is not known before its turn, and to ask it would run its code. $1 can be read. */
+static state_t state_of(pTHX_ SV *value) {
+    const MAGIC *magic;
+    SV *copy;
+    state_t state;
+    if (!SvGMAGICAL(value)) return SvOK(value) ? IS_DEFINED : IS_UNDEFINED;
+    for (magic = SvMAGIC(value); magic; magic = magic->mg_moremagic) if (magic->mg_type != PERL_MAGIC_sv) return IS_UNKNOWN;
+    copy = newSVsv(value);
+    state = SvOK(copy) ? IS_DEFINED : IS_UNDEFINED;
+    SvREFCNT_dec_NN(copy);
+    return state;
+}
+
 /* The indexes of the arguments of a multiconcat that are not defined. They all are still on the stack. */
 static AV *undefined_arguments(pTHX_ const OP *op, values_t values) {
     const SSize_t count = cUNOP_AUXx(op)->op_aux[PERL_MULTICONCAT_IX_NARGS].ssize;
     const bool is_assignment = op->op_flags & OPf_STACKED && !(op->op_private & OPpMULTICONCAT_APPEND);
     AV *undefined = newAV();
-    SSize_t i, magical = -1, magical_count = 0;
+    SSize_t i, unknown = -1, unknown_count = 0;
     SV **first = values.top - count + 1 - is_assignment;    /* what is assigned to is above them */
     if (values.count < count + is_assignment) return undefined;
     for (i = 0; i < count; i++) {
-        /* What a tied one returns is not known before its turn */
-        if (SvGMAGICAL(first[i])) { magical = i; magical_count++; }
-        else if (!SvOK(first[i])) av_push(undefined, newSViv(i));
+        const state_t state = state_of(aTHX_ first[i]);
+        if (state == IS_UNKNOWN) { unknown = i; unknown_count++; }
+        else if (state == IS_UNDEFINED) av_push(undefined, newSViv(i));
     }
-    if (av_count(undefined) == 0 && magical_count == 1) av_push(undefined, newSViv(magical));
+    /* The message is about one of them, so it is clear only when there is no other */
+    if (unknown_count == 1 && av_count(undefined) == 0) av_push(undefined, newSViv(unknown));
+    else if (unknown_count > 0) av_clear(undefined);
     return undefined;
 }
 

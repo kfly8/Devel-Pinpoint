@@ -1,18 +1,21 @@
 package Devel::Pinpoint;
 use v5.38;
+use warnings FATAL => 'all';    # all that is not expected gives no answer
 
 our $VERSION = "0.01";
 
 use B::SourceMap;
 use File::Find ();
 use PerlIO ();
-use Scalar::Util qw(looks_like_number);
+use Symbol ();
 use XSLoader;
 
 use Devel::Pinpoint::Concatenation qw(arguments_of);
 use Devel::Pinpoint::Source qw(operands_of drawing_of);
 
 XSLoader::load(__PACKAGE__, $VERSION);
+
+my $NOT_NUMERIC = qr/\AArgument (".*") isn't numeric/s;
 
 my @paths;          # the files to point into
 my %operator_at;    # by the address of the op
@@ -27,11 +30,15 @@ sub import ($class, @directories) {
     B::SourceMap->start(@paths);
 
     my $previous = $SIG{__WARN__};
+    $previous = \&{ Symbol::qualify($previous, 'main') } if $previous && !ref $previous;
     $SIG{__WARN__} = sub ($message, @) {
-        my $drawing = _drawing_for($message);
+        no warnings;
+        # Before any match here, as it reads $1
+        my $interrupted = _interrupted();
+        my $drawing     = _drawing_for($message, $interrupted);
         $message = _with_drawing($message, $drawing) if length $drawing;
-        return warn $message if !$previous || $previous eq 'DEFAULT';
-        no strict 'refs';
+        # As perl does with the name of a sub that does not exist, such as "DEFAULT"
+        return warn $message if !$previous || !defined &$previous;
         return &$previous($message);
     };
     return;
@@ -44,20 +51,18 @@ sub _modules_in (@directories) {
 }
 
 # Nothing may go wrong here: the program has to go on, and the message has to come out
-sub _drawing_for ($message) {
-    return '' if ref $message;
+sub _drawing_for ($message, $interrupted) {
+    return '' if !$interrupted || ref $message;
     local ($@, $!, $SIG{__DIE__});
-    local $SIG{__WARN__} = sub { };
-    return eval { _pinpoint($message) } // '';
+    return eval { _pinpoint($message, $interrupted) } // '';
 }
 
-sub _pinpoint ($message) {
+sub _pinpoint ($message, $interrupted) {
     my $is_undefined = $message =~ /\AUse of uninitialized value/;
-    my ($not_numeric) = $message =~ /\AArgument (".*") isn't numeric/s;
+    my ($not_numeric) = $message =~ $NOT_NUMERIC;
     return if !$is_undefined && !defined $not_numeric;
 
-    my $interrupted = _interrupted() or return;
-    my $operator    = _operator_at($interrupted->{address}) or return;
+    my $operator = _operator_at($interrupted->{address}) or return;
     # The op may be gone, and another one be there now
     return if index($message, " at $operator->{file} line ") < 0;
 
@@ -72,6 +77,8 @@ sub _undefined_in ($operator, $interrupted) {
         # "$x$y" is a concat too
         $ranges    = $operator->{string} ? [ arguments_of($operator, [ (undef) x 3 ]) ] : [ operands_of($operator) ];
         @undefined = grep { !defined $values->[$_] } 0, 1;
+        # Perl does not mind when $sum is not defined in $sum += 1
+        shift @undefined if @undefined > 1 && $operator->{text} && $operator->{text} =~ /\A(?:[-+.]|[|^]\.?)=\z/;
     } elsif ($interrupted->{undefined} && $operator->{op} eq 'concat') {
         $ranges    = [ arguments_of($operator, $interrupted->{constants}) ];
         @undefined = $interrupted->{undefined}->@*;
@@ -87,15 +94,21 @@ sub _undefined_in ($operator, $interrupted) {
 sub _not_numeric_in ($operator, $interrupted, $shown) {
     my $values = $interrupted->{operands};
     return if !$values || $operator->{op} ne $interrupted->{op};
-    my @wrong = grep { defined $values->[$_] && !looks_like_number($values->[$_]) } 0, 1;
-    # There is one message for each
-    @wrong = grep { qq{"$values->[$_]"} eq $shown } @wrong if @wrong > 1;
+    # An object may be a number in its own way
+    my @wrong  = grep { defined $values->[$_] && !ref $values->[$_] && _message_about("$values->[$_]") eq $shown } 0, 1;
     my @ranges = operands_of($operator) or return;
     return map {
         {
             $ranges[$_]->%*, note => $shown
         }
     } @wrong;
+}
+
+# How perl shows this text when it is used as a number, or nothing when it is one
+sub _message_about ($text) {
+    # A handler is not called inside of another one, so this has to be an error
+    return '' if defined eval { 0 + $text };
+    return $@ =~ $NOT_NUMERIC ? $1 : '';
 }
 
 sub _operator_at ($address) {

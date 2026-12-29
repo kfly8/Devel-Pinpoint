@@ -35,6 +35,14 @@ for my $form (qw(name code)) {
 EXPECTED
 }
 
+for my $name (qw(IGNORE DEFAULT)) {
+    is warnings_of("use v5.38; BEGIN { \$SIG{__WARN__} = '$name' } use Devel::Pinpoint; my \$none;\nmy \$sum = \$none + 1;\n", '-w'), <<"EXPECTED", "$name is no handler";
+$WARNING 2.
+  2 | my \$sum = \$none + 1;
+    |           ^^^^^ undef
+EXPECTED
+}
+
 is warnings_of(<<'END'), <<'EXPECTED', 'other warnings are left alone';
 use v5.38;
 package Problem { sub new ($class) { bless {}, $class } use overload '""' => sub { "an object\n" } }

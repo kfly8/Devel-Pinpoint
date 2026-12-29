@@ -1,5 +1,6 @@
 package Devel::Pinpoint::Source;
 use v5.38;
+use warnings FATAL => 'all';
 use Exporter 'import';
 
 our @EXPORT_OK = qw(lines_of text_of operands_of drawing_of);

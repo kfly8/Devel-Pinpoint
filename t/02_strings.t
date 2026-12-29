@@ -10,7 +10,8 @@ use Test2::V0;
 use lib 't/lib';
 use Program;
 
-my $SETUP = 'no warnings "once"; my ($r, @l) = 1; my $list = []; my $user = { name => "kay", list => [1] }; my ($none, @none, %none); my $i = 0; sub nick { undef }';
+my $SETUP = 'no warnings "once"; my ($r, @l) = 1; my $list = []; my $user = { name => "kay", list => [1] }; my ($none, @none, %none); my $i = 0; sub nick { undef }'
+    . ' package Nothing { sub TIESCALAR { bless [] } sub FETCH { undef } }';
 
 sub marks_are ($name, @expected) {
     my (@lines, @marks);
@@ -35,7 +36,11 @@ marks_are 'variables' => (
     '$r = "a @{[ 1, 2 ]} $user->{x} b";'                       => '$user->{x} is undef',
     '$r = "a $user->{name}->a [$user->{y}] -$i->";'            => '$user->{y} is undef',
     '"b" =~ /(a)?b/; $r = "a $1 b";'                           => '$1 is undef',
-    '"b" =~ /(a)?(c)?b/; $r = "$1 $2";'                        => '',
+    '"b" =~ /(a)?b/; my $x; $r = "abc $1 $x";'                 => '$1 is undef, $x is undef, $1 is undef, $x is undef',
+    '"b" =~ /(b)/; $r = "$1 $none";'                           => '$none is undef',
+    'tie my $tied, "Nothing"; $r = "a $tied $none";'           => '',
+    'tie my $tied, "Nothing"; $r = "a $tied $i";'              => '$tied is undef',
+    '"b" =~ /(a)?(c)?b/; $r = "$1 $2";'                        => '$1 is undef, $2 is undef, $1 is undef, $2 is undef',
 );
 
 marks_are 'text around them' => (
@@ -75,11 +80,11 @@ marks_are 'concatenations' => (
 );
 
 marks_are 'code in a string' => (
-    '$r = "$i@{[ $i . $none ]}";'    => '',
-    '$r = "$i @{[ "a $none" ]} b";'  => '',
-    '$r = "@{[ $i + $none ]} $i";'   => '',
-    '($r = "b") =~ s/b/"a $none"/e;' => '',
-    '($r = "b") =~ s/b/a $none/;'    => '',
+    '$r = "$i@{[ $i . $none ]}";'     => '',
+    '$r = qq{$i @{[ "a $none" ]} b};' => '',
+    '$r = "@{[ $i + $none ]} $i";'    => '',
+    '($r = "b") =~ s/b/"a $none"/e;'  => '',
+    '($r = "b") =~ s/b/a $none/;'     => '',
 );
 
 is warnings_of(<<'PROGRAM'), <<'WARNINGS', 'here-documents and strings of several lines';

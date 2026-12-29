@@ -10,7 +10,8 @@ use Test2::V0;
 use lib 't/lib';
 use Program;
 
-my $SETUP = 'my ($r, @l) = 1; my $user = { name => "kay" }; my $none; sub age ($user) { $user->{age} }';
+my $SETUP = 'my ($r, @l) = 1; my $user = { name => "kay" }; my $none; sub age ($user) { $user->{age} }'
+    . ' package Price { use overload "0+" => sub { "five" }, fallback => 1; sub new { bless {}, shift } }';
 
 # Each statement is a line of the same program, with what is marked in it
 sub marks_are ($name, @expected) {
@@ -25,25 +26,30 @@ sub marks_are ($name, @expected) {
 }
 
 marks_are 'an undefined value' => (
-    '$r = $user->{age} + 1;'                        => '$user->{age} is undef',
-    '$r = 1 + $user->{age};'                        => '$user->{age} is undef',
-    '$r = $user->{age} < $none;'                    => '$user->{age} is undef, $none is undef, $user->{age} is undef, $none is undef',
-    '$r = 18 <= age($user);'                        => 'age($user) is undef',
-    '$r = $user->{name} eq $user->{home}{city};'    => '$user->{home}{city} is undef',
-    '$r = ($user->{age} // $none) == 3;'            => '($user->{age} // $none) is undef',
-    '$r = 2 * ($r + $user->{age}) - 1;'             => '$user->{age} is undef',
-    '$r = $none x 3;'                               => '$none is undef',
-    '$r = "a" x $user->{count};'                    => '$user->{count} is undef',
-    '@l = (undef, 1) x $user->{count};'             => '$user->{count} is undef',
-    '$r = 1; $r += $user->{age};'                   => '$user->{age} is undef',
-    '$r = 1 if $user->{age} > 3 && $user->{x} > 3;' => '$user->{age} is undef',
-    '$r = 1 +   $user->{age}   ;'                   => '$user->{age} is undef',
-    '$r = 1 << $user->{bits} | $user->{mask};'      => '$user->{bits} is undef, $user->{mask} is undef',
-    '{ use integer; $r = 1 + $user->{age} }'        => '$user->{age} is undef',
-    '$r = $user->{name} . $user->{nick};'           => '$user->{nick} is undef',
-    '$r .= $user->{nick};'                          => '$user->{nick} is undef',
-    '@l = sort { $a->{n} <=> $b } 1;'               => '',
-    '@l = map { $_->{n} + 1 } $user;'               => '$_->{n} is undef',
+    '$r = $user->{age} + 1;'                                                   => '$user->{age} is undef',
+    '$r = 1 + $user->{age};'                                                   => '$user->{age} is undef',
+    '$r = $user->{age} < $none;'                                               => '$user->{age} is undef, $none is undef, $user->{age} is undef, $none is undef',
+    '$r = 18 <= age($user);'                                                   => 'age($user) is undef',
+    '$r = $user->{name} eq $user->{home}{city};'                               => '$user->{home}{city} is undef',
+    '$r = ($user->{age} // $none) == 3;'                                       => '($user->{age} // $none) is undef',
+    '$r = 2 * ($r + $user->{age}) - 1;'                                        => '$user->{age} is undef',
+    '$r = $none x 3;'                                                          => '$none is undef',
+    '$r = "a" x $user->{count};'                                               => '$user->{count} is undef',
+    '@l = (undef, 1) x $user->{count};'                                        => '$user->{count} is undef',
+    '$r = 1; $r += $user->{age};'                                              => '$user->{age} is undef',
+    '$r = 1 if $user->{age} > 3 && $user->{x} > 3;'                            => '$user->{age} is undef',
+    '$r = 1 +   $user->{age}   ;'                                              => '$user->{age} is undef',
+    '$r = 1 << $user->{bits} | $user->{mask};'                                 => '$user->{bits} is undef, $user->{mask} is undef',
+    '{ use integer; $r = 1 + $user->{age} }'                                   => '$user->{age} is undef',
+    '$r = $user->{name} . $user->{nick};'                                      => '$user->{nick} is undef',
+    '$r .= $user->{nick};'                                                     => '$user->{nick} is undef',
+    '@l = sort { $a->{n} <=> $b->{n} } {}, { n => 1 };'                        => '$a->{n} is undef',
+    'my $sum; $sum += $user->{age};'                                           => '$user->{age} is undef',
+    'my $text; $text .= $user->{nick};'                                        => '$user->{nick} is undef',
+    'my $product; $product *= $user->{age};'                                   => '$product is undef, $user->{age} is undef, $product is undef, $user->{age} is undef',
+    'my $bits; $bits |= $user->{bits}; $bits = undef; $bits ^= $user->{bits};' => '$user->{bits} is undef, $user->{bits} is undef',
+    'my $left; { use integer; $left -= $user->{age} }'                         => '$user->{age} is undef',
+    '@l = map { $_->{n} + 1 } $user;'                                          => '$_->{n} is undef',
 );
 
 marks_are 'a value that is not a number' => (
@@ -52,6 +58,10 @@ marks_are 'a value that is not a number' => (
     '@$user{qw(w h)} = qw(5kg 2m); $r = $user->{h} * $user->{w};' => '$user->{w} is "5kg", $user->{h} is "2m"',
     '$user->{w} = "6kg"; $r = $none + $user->{w};'                => '$user->{w} is "6kg", $none is undef',
     '$user->{w} = "a\nb"; $r = 7 - $user->{w};'                   => '$user->{w} is "a\nb"',
+    'my $x = q{a\nb}; my $y = "a\nb"; $r = $x + $y;'              => '$y is "a\nb", $x is "a\\\\nb"',
+    '$user->{w} = "long " x 20; $r = 1 + $user->{w};'             => '$user->{w} is "long long long long long long long long long long long l..."',
+    '$r = 3 + Price->new;'                                        => 'Price->new is "five"',
+    '$r = "3kg" + Price->new;'                                    => 'Price->new is "five", "3kg" is "3kg"',
     '$r = 10; $r -= $user->{name};'                               => '$user->{name} is "kay"',
     '$r = "3kg" == 3;'                                            => '"3kg" is "3kg"',
 );

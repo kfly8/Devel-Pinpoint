@@ -1,5 +1,6 @@
 package Devel::Pinpoint::Concatenation;
 use v5.38;
+use warnings FATAL => 'all';
 use Exporter 'import';
 use Devel::Pinpoint::Source qw(lines_of text_of operands_of);
 

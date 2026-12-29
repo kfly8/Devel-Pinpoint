@@ -21,7 +21,7 @@ sub write_file ($name, $content) {
     return "$directory/$name";
 }
 
-# What a program prints to STDERR. The directory is left out.
+# What a program prints. The directory is left out.
 sub warnings_of ($program, @options) {
     my $path = write_file('program.pl', $program);
     my $pid  = open(my $out, '-|') // die $!;
@@ -30,14 +30,15 @@ sub warnings_of ($program, @options) {
         exec $^X, (map { "-I$_" } @INC, $directory), (@options ? @options : '-MDevel::Pinpoint'), $path or die $!;
     }
     my $printed = join '', <$out>;
-    close $out;
+    close $out or $printed .= "It has failed: $?\n";
     return $printed =~ s/\Q$directory\E\///gr;
 }
 
 # Runs the lines as a single program, and returns what is marked in each of them, with its note
 sub marks_of ($setup, @lines) {
     my $printed = warnings_of(join "\n", "use v5.38; $setup", @lines);
-    my @marks   = map { [] } @lines;
+    die $printed if $printed =~ /^It has failed/m;
+    my @marks = map { [] } @lines;
     my ($line, $source);
     for (split /\n/, $printed) {
         ($line, $source) = ($1, $2) if /\A\s*(\d+) \| (.*)/;

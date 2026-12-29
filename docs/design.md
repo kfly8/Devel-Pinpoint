@@ -19,6 +19,9 @@ To call the handler, perl saves `PL_op` on its savestack, and gives the handler 
 For an operator with two operands these are its left and its right one. Some ops look like one and are not: on the left of
 `$hash{$key}` is a hash, and on the left of `(1, 2) x 3` a list.
 
+Perl does not mind when `$sum` is undefined in `$sum += 1`, so only the right one counts there. For `isn't numeric`, perl has to
+give the same message for a copy of the value.
+
 The values are copied without their magic, as reading a tied variable again would run its code again.
 
 ## One op for many operators
@@ -30,8 +33,8 @@ the stack, and the constant text between them in the op. It does not tell where 
 as many, and the constants have to be the same. When they are not, as for something in a string that it does not
 understand, there is no answer.
 
-It is not certain which argument is meant when several are magical, such as `$1`: what they return is not known before their
-turn.
+What a tied variable returns is not known before its turn. So when there is one, and another argument is undefined, it is not
+certain which one the message is about, and there is no answer.
 
 ## From an op to the source
 
