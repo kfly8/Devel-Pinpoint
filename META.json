@@ -53,6 +53,17 @@
       }
    },
    "release_status" : "unstable",
+   "resources" : {
+      "bugtracker" : {
+         "web" : "https://github.com/kfly8/Devel-Pinpoint/issues"
+      },
+      "homepage" : "https://github.com/kfly8/Devel-Pinpoint",
+      "repository" : {
+         "type" : "git",
+         "url" : "https://github.com/kfly8/Devel-Pinpoint.git",
+         "web" : "https://github.com/kfly8/Devel-Pinpoint"
+      }
+   },
    "version" : "0.01",
    "x_authority" : "cpan:KFLY",
    "x_serialization_backend" : "JSON::PP version 4.16",
