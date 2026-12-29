@@ -1,7 +1,7 @@
 [![Actions Status](https://github.com/kfly8/Devel-Pinpoint/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/kfly8/Devel-Pinpoint/actions?workflow=test) [![MetaCPAN Release](https://badge.fury.io/pl/Devel-Pinpoint.svg)](https://metacpan.org/release/Devel-Pinpoint)
 # NAME
 
-Devel::Pinpoint - Point at the value that a warning is about
+Devel::Pinpoint - Point at the value that a warning or an error is about
 
 # SYNOPSIS
 
@@ -18,14 +18,15 @@ PERL5OPT=-MDevel::Pinpoint=lib prove -l
 
 # DESCRIPTION
 
-A warning of Perl has a line, but often does not tell which value of it was wrong:
+A message of Perl has a line, but often does not tell which value of it was wrong:
 
 ```
 Use of uninitialized value in concatenation (.) or string at eg/order.pl line 7.
 Argument "3 pieces" isn't numeric in multiplication (*) at eg/order.pl line 8.
+Can't call method "city" on an undefined value at eg/order.pl line 9.
 ```
 
-With Devel::Pinpoint, the same warnings point at the value:
+With Devel::Pinpoint, the same messages point at the value:
 
 ```perl
 Use of uninitialized value in concatenation (.) or string at eg/order.pl line 7.
@@ -34,10 +35,22 @@ Use of uninitialized value in concatenation (.) or string at eg/order.pl line 7.
 Argument "3 pieces" isn't numeric in multiplication (*) at eg/order.pl line 8.
   8 | my $total = $order->{price} * $order->{count};
     |                               ^^^^^^^^^^^^^^^ "3 pieces"
+Can't call method "city" on an undefined value at eg/order.pl line 9.
+  9 | say 'Ship to ', $user->{address}->city;
+    |                 ^^^^^^^^^^^^^^^^ undef
 ```
 
 The program itself stays the same, and runs as fast as before. When the place is not certain, the message is
 the one of Perl.
+
+## What it explains
+
+- The warnings `Use of uninitialized value` and `isn't numeric`, for operators such as `+`, `==`, `lt` and `.`, and for
+strings with variables. Also when `use warnings FATAL => 'all'` turns them into errors.
+- Errors of a method call: `Can't call method "name" on an undefined value`, `on unblessed reference`, and
+`Can't locate object method`.
+- Errors of a dereference: `Not a HASH reference`, `Can't use an undefined value as an ARRAY reference`, and
+`Can't use string ("...") as a HASH ref`. In `$order->{items}[0]{price}` it points at the part that is not what it should be.
 
 ## In a program
 
@@ -50,11 +63,12 @@ This points into what comes after it in the program, and into the modules in the
 
 # LIMITATIONS
 
-- It explains `Use of uninitialized value` and `isn't numeric`, for operators such as `+`, `==`, `lt` and `.`,
-and for strings with variables. Functions such as `join` and `sprintf`, and matches, are left as they are.
-- A program that sets `$SIG{__WARN__}` itself replaces this one, and gets the message of Perl.
-- Warnings from a `BEGIN` block, from a string `eval`, and from other threads than the first one are not explained.
-- Nor are those that `use warnings FATAL => 'all'` turns into an error.
+- Warnings of functions such as `join` and `sprintf`, and of matches, are left as they are. So are errors of a
+dereference inside of a string.
+- An error that `eval` catches is longer, too. A program that compares all of `$@` with a text notices this.
+- A program that sets `$SIG{__WARN__}` or `$SIG{__DIE__}` itself replaces the one of this module, and gets the message
+of Perl.
+- Messages from a `BEGIN` block, from a string `eval`, and from other threads than the first one are not explained.
 
 # SEE ALSO
 

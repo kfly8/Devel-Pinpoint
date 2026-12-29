@@ -110,6 +110,44 @@ like warnings_of($program, "-I$library"), qr/line 5\.\n\Q$message\E/, 'not witho
 is warnings_of($program, "-I$library", '-MDevel::Pinpoint', "-MDevel::Pinpoint=$library"), warnings_of($program, "-I$library", "-MDevel::Pinpoint=$library"),
    'the same when it is used twice';
 
+my $ERROR = q(Can't call method "name" on an undefined value at program.pl line);
+
+is warnings_of(<<'END'), <<"EXPECTED", 'an error goes on as before';
+use v5.38;
+my $none;
+eval { $none->name; 1 } or print STDERR "caught: $@";
+eval { die { code => 3 } };
+print STDERR "an object: $@->{code}\n";
+eval { die "a text\n" };
+print STDERR $@;
+$none->name;
+END
+caught: $ERROR 3.
+  3 | eval { \$none->name; 1 } or print STDERR "caught: \$@";
+    |        ^^^^^ undef
+an object: 3
+a text
+$ERROR 8.
+  8 | \$none->name;
+    | ^^^^^ undef
+It has failed: 65280
+EXPECTED
+
+is warnings_of(<<'END', '-w'), <<"EXPECTED", 'a handler for errors from before';
+use v5.38;
+BEGIN { $SIG{__DIE__} = sub { print STDERR "mine: ", ref $_[0] || $_[0] } }
+use Devel::Pinpoint;
+my $none;
+eval { $none->name };
+eval { die [] };
+print STDERR " ", ref $@, "\n";
+END
+mine: $ERROR 5.
+  5 | eval { \$none->name };
+    |        ^^^^^ undef
+mine: ARRAY ARRAY
+EXPECTED
+
 is warnings_of(<<'END'), <<"EXPECTED", 'a tied variable is read once';
 use v5.38;
 package Counter { sub TIESCALAR ($class) { bless [], $class } sub FETCH ($self) { print STDERR "fetched\n"; undef } }
@@ -125,6 +163,19 @@ fetched
 Use of uninitialized value \$none in concatenation (.) or string at program.pl line 5.
   5 | my \$text = "a \$none b";
     |               ^^^^^ undef
+EXPECTED
+
+is warnings_of(<<'END'), <<"EXPECTED", 'so is a tied object';
+use v5.38;
+package Counter { sub TIESCALAR ($class) { bless [], $class } sub FETCH ($self) { print STDERR "fetched\n"; undef } }
+tie my $none, 'Counter';
+$none->name;
+END
+fetched
+$ERROR 4.
+  4 | \$none->name;
+    | ^^^^^ undef
+It has failed: 65280
 EXPECTED
 
 done_testing;

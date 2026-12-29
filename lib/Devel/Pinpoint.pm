@@ -11,7 +11,8 @@ use Symbol ();
 use XSLoader;
 
 use Devel::Pinpoint::Concatenation qw(arguments_of);
-use Devel::Pinpoint::Source qw(operands_of drawing_of);
+use Devel::Pinpoint::Dereference qw(note_of);
+use Devel::Pinpoint::Source qw(operands_of drawing_of text_of);
 
 XSLoader::load(__PACKAGE__, $VERSION);
 
@@ -19,6 +20,8 @@ my $NOT_NUMERIC = qr/\AArgument (".*") isn't numeric/s;
 
 my @paths;          # the files to point into
 my %operator_at;    # by the address of the op
+my %dereference_at;
+my %chain_from;    # the dereferences in $x->{a}[0]{b}, by the address of the innermost op and their level
 
 sub import ($class, @directories) {
     my $is_first = !@paths;
@@ -29,21 +32,31 @@ sub import ($class, @directories) {
     }
     B::SourceMap->start(@paths);
 
-    my $previous = $SIG{__WARN__};
-    if ($previous && !ref $previous) {
-        $previous = $previous =~ /\A(?:DEFAULT|IGNORE)\z/ ? undef : \&{ Symbol::qualify($previous, 'main') };
-    }
+    my ($previous_warn, $previous_die) = map { _handler_in($_) } @SIG{ qw(__WARN__ __DIE__) };
     $SIG{__WARN__} = sub ($message, @) {
         no warnings;
         # Before any match here, as it reads $1
         my $interrupted = _interrupted();
-        my $drawing     = _drawing_for($message, $interrupted);
-        $message = _with_drawing($message, $drawing) if length $drawing;
+        $message = _with_drawing($message, _drawing_for($message, $interrupted));
         # As perl does with the name of a sub that does not exist
-        return warn $message if !$previous || !defined &$previous;
-        return &$previous($message);
+        return warn $message if !$previous_warn || !defined &$previous_warn;
+        return &$previous_warn($message);
+    };
+    $SIG{__DIE__} = sub ($error, @) {
+        no warnings;
+        my $interrupted = _interrupted();
+        my $drawing     = _drawing_for($error, $interrupted);
+        $error = _with_drawing($error, $drawing);
+        &$previous_die($error) if $previous_die && defined &$previous_die;
+        die $error if length $drawing;
+        return;
     };
     return;
+}
+
+sub _handler_in ($handler) {
+    return $handler if !$handler || ref $handler;
+    return $handler =~ /\A(?:DEFAULT|IGNORE)\z/ ? undef : \&{ Symbol::qualify($handler, 'main') };
 }
 
 sub _modules_in (@directories) {
@@ -60,6 +73,7 @@ sub _drawing_for ($message, $interrupted) {
 }
 
 sub _pinpoint ($message, $interrupted) {
+    return _pinpoint_dereference($message, $interrupted->{dereference}) if $interrupted->{dereference};
     my $is_undefined = $message =~ /\AUse of uninitialized value/;
     my ($not_numeric) = $message =~ $NOT_NUMERIC;
     return if !$is_undefined && !defined $not_numeric;
@@ -70,6 +84,23 @@ sub _pinpoint ($message, $interrupted) {
 
     my @marks = $is_undefined ? _undefined_in($operator, $interrupted) : _not_numeric_in($operator, $interrupted, $not_numeric);
     return @marks ? drawing_of($operator->{file}, @marks) : undef;
+}
+
+sub _pinpoint_dereference ($message, $interrupted) {
+    my $note = note_of($message, $interrupted->{kind}) // return;
+    _index_operators() if !_is_compiling();
+    my $dereference = $dereference_at{ $interrupted->{address} };
+    if (defined $interrupted->{step}) {
+        # Its first op is the innermost one, or a dereference of something that is not simple
+        my $innermost = $dereference ? $dereference->{innermost} : $interrupted->{address};
+        my $level     = $dereference ? $dereference->{level} : 0;
+        $dereference = $chain_from{$innermost}[ $level + $interrupted->{step} ];
+    }
+    return if !$dereference || index($message, " at $dereference->{file} line ") < 0;
+    # Of Some::Class->new the message says it all
+    my $text = text_of($dereference->{file}, $dereference->{operand});
+    return if $text eq '__PACKAGE__' || qq{"$text"} eq $note;
+    return drawing_of($dereference->{file}, { $dereference->{operand}->%*, note => $note });
 }
 
 sub _undefined_in ($operator, $interrupted) {
@@ -136,11 +167,19 @@ sub _index_operators () {
         $operator_at{ $operator->{address} } = $operator;
         $operator_at{$_}                     = $operator for ($operator->{multiconcat} // [])->@*;
     }
+    my %chains;
+    for my $dereference (B::SourceMap->dereferences->@*) {
+        $dereference_at{ $dereference->{address} }                    = $dereference;
+        $chains{ $dereference->{innermost} }[ $dereference->{level} ] = $dereference if $dereference->{innermost};
+    }
+    # Nothing is left of a chain that had this address before
+    @chain_from{ keys %chains } = values %chains;
     return;
 }
 
 # The source is in bytes, and the message may be in characters
 sub _with_drawing ($message, $drawing) {
+    return $message if !length $drawing;
     utf8::decode($drawing) if utf8::is_utf8($message) || grep { $_ eq 'utf8' } PerlIO::get_layers(*STDERR);
     return $message . $drawing;
 }
@@ -153,7 +192,7 @@ __END__
 
 =head1 NAME
 
-Devel::Pinpoint - Point at the value that a warning is about
+Devel::Pinpoint - Point at the value that a warning or an error is about
 
 =head1 SYNOPSIS
 
@@ -168,12 +207,13 @@ Devel::Pinpoint - Point at the value that a warning is about
 
 =head1 DESCRIPTION
 
-A warning of Perl has a line, but often does not tell which value of it was wrong:
+A message of Perl has a line, but often does not tell which value of it was wrong:
 
     Use of uninitialized value in concatenation (.) or string at eg/order.pl line 7.
     Argument "3 pieces" isn't numeric in multiplication (*) at eg/order.pl line 8.
+    Can't call method "city" on an undefined value at eg/order.pl line 9.
 
-With Devel::Pinpoint, the same warnings point at the value:
+With Devel::Pinpoint, the same messages point at the value:
 
     Use of uninitialized value in concatenation (.) or string at eg/order.pl line 7.
       7 | say "Hello $user->{name}, your plan is $user->{plan}.";
@@ -181,9 +221,27 @@ With Devel::Pinpoint, the same warnings point at the value:
     Argument "3 pieces" isn't numeric in multiplication (*) at eg/order.pl line 8.
       8 | my $total = $order->{price} * $order->{count};
         |                               ^^^^^^^^^^^^^^^ "3 pieces"
+    Can't call method "city" on an undefined value at eg/order.pl line 9.
+      9 | say 'Ship to ', $user->{address}->city;
+        |                 ^^^^^^^^^^^^^^^^ undef
 
 The program itself stays the same, and runs as fast as before. When the place is not certain, the message is
 the one of Perl.
+
+=head2 What it explains
+
+=over 4
+
+=item * The warnings C<Use of uninitialized value> and C<isn't numeric>, for operators such as C<+>, C<==>, C<lt> and C<.>, and for
+strings with variables. Also when C<< use warnings FATAL => 'all' >> turns them into errors.
+
+=item * Errors of a method call: C<Can't call method "name" on an undefined value>, C<on unblessed reference>, and
+C<Can't locate object method>.
+
+=item * Errors of a dereference: C<Not a HASH reference>, C<Can't use an undefined value as an ARRAY reference>, and
+C<Can't use string ("...") as a HASH ref>. In C<< $order->{items}[0]{price} >> it points at the part that is not what it should be.
+
+=back
 
 =head2 In a program
 
@@ -196,14 +254,15 @@ This points into what comes after it in the program, and into the modules in the
 
 =over 4
 
-=item * It explains C<Use of uninitialized value> and C<isn't numeric>, for operators such as C<+>, C<==>, C<lt> and C<.>,
-and for strings with variables. Functions such as C<join> and C<sprintf>, and matches, are left as they are.
+=item * Warnings of functions such as C<join> and C<sprintf>, and of matches, are left as they are. So are errors of a
+dereference inside of a string.
 
-=item * A program that sets C<$SIG{__WARN__}> itself replaces this one, and gets the message of Perl.
+=item * An error that C<eval> catches is longer, too. A program that compares all of C<$@> with a text notices this.
 
-=item * Warnings from a C<BEGIN> block, from a string C<eval>, and from other threads than the first one are not explained.
+=item * A program that sets C<$SIG{__WARN__}> or C<$SIG{__DIE__}> itself replaces the one of this module, and gets the message
+of Perl.
 
-=item * Nor are those that C<< use warnings FATAL => 'all' >> turns into an error.
+=item * Messages from a C<BEGIN> block, from a string C<eval>, and from other threads than the first one are not explained.
 
 =back
 

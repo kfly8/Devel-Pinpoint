@@ -1,5 +1,5 @@
 /*
- * Tells which op was running when perl called $SIG{__WARN__}, and what its operands were.
+ * Tells which op was running when perl called $SIG{__WARN__} or $SIG{__DIE__}, and what its operands were.
  *
  * No op is changed for this, so a program runs as fast as without it. All is read from what perl has kept to go on
  * after the handler. docs/design.md tells more.
@@ -28,10 +28,14 @@ static const OP *interrupted_op(pTHX) {
 }
 
 /* The handler has a stack of its own, so the values are on the one before */
-static values_t interrupted_values(pTHX) {
-    values_t values = { NULL, 0 };
+static const PERL_SI *handler_info(pTHX) {
     const PERL_SI *info = PL_curstackinfo;
-    while (info && info->si_type != PERLSI_WARNHOOK) info = info->si_prev;
+    while (info && info->si_type != PERLSI_WARNHOOK && info->si_type != PERLSI_DIEHOOK) info = info->si_prev;
+    return info;
+}
+
+static values_t interrupted_values(const PERL_SI *info) {
+    values_t values = { NULL, 0 };
     if (info && info->si_prev) {
         values.count = AvFILLp(info->si_prev->si_stack);
         values.top = AvARRAY(info->si_prev->si_stack) + values.count;
@@ -104,19 +108,166 @@ static AV *constants_of(pTHX_ const OP *op) {
     return constants;
 }
 
+/* ---- What is dereferenced, or has a method called on it ---- */
+
+typedef struct {
+    const OP *op;       /* the one that B::SourceMap knows */
+    SSize_t   step;     /* the number of the dereference in a multideref */
+    SV       *value;
+} dereference_t;
+
+/* The lexical variables of the code that was interrupted. The handler is the first sub on its stack of calls, and has saved them. */
+static SV **interrupted_pad(const PERL_SI *info) {
+    const PERL_CONTEXT *context = info->si_cxix >= 0 ? &info->si_cxstack[0] : NULL;
+    return context && CxTYPE(context) == CXt_SUB && context->blk_sub.prevcomppad ? AvARRAY(context->blk_sub.prevcomppad) : NULL;
+}
+
+#ifdef USE_ITHREADS
+#  define ITEM_SV(item) (pad[(item)->pad_offset])
+#else
+#  define ITEM_SV(item) ((item)->sv)
+#endif
+
+static SV *index_of(pTHX_ const UNOP_AUX_item *item, int type, bool is_hash, SV **pad) {
+    switch (type) {
+        case MDEREF_INDEX_padsv: return pad[item->pad_offset];
+        case MDEREF_INDEX_gvsv: return GvSV((const GV *)ITEM_SV(item));
+        case MDEREF_INDEX_const: return is_hash ? ITEM_SV(item) : sv_2mortal(newSViv(item->iv));
+        default: return NULL;
+    }
+}
+
+/* The element that a step of a multideref has found, or NULL when it takes more than a look to know it */
+static SV *element_of(pTHX_ SV *container, SV *index) {
+    if (!index || SvGMAGICAL(index) || SvROK(index) || SvRMAGICAL(container)) return NULL;
+    if (SvTYPE(container) == SVt_PVHV) {
+        const HE *entry = hv_fetch_ent((HV *)container, index, FALSE, 0);
+        return entry ? HeVAL(entry) : NULL;
+    }
+    else {
+        SV **element = av_fetch((AV *)container, SvIV(index), FALSE);
+        return element ? *element : NULL;
+    }
+}
+
+/* What the next action goes on with, or NULL when there is none, or it is not certain */
+static SV *next_value(pTHX_ SV *container, UV actions, const UNOP_AUX_item **item, SV **pad) {
+    const int index_type = actions & MDEREF_INDEX_MASK;
+    if (!container || actions & MDEREF_FLAG_last || index_type == MDEREF_INDEX_none) return NULL;
+    ++*item;
+    return element_of(aTHX_ container, index_of(aTHX_ *item, index_type, SvTYPE(container) == SVt_PVHV, pad));
+}
+
+/* What an action of a multideref works on: a variable, what is on the stack, or what the action before has found */
+static SV *subject_of(int action, const UNOP_AUX_item **item, SV **pad, values_t values, SV *found) {
+    switch (action) {
+        case MDEREF_AV_pop_rv2av_aelem: case MDEREF_HV_pop_rv2hv_helem: return values.count > 0 ? values.top[0] : NULL;
+        case MDEREF_AV_vivify_rv2av_aelem: case MDEREF_HV_vivify_rv2hv_helem: return found;
+        default: ++*item;
+    }
+    switch (action) {
+        case MDEREF_AV_gvsv_vivify_rv2av_aelem: case MDEREF_HV_gvsv_vivify_rv2hv_helem: return GvSV((const GV *)ITEM_SV(*item));
+        case MDEREF_AV_gvav_aelem: return (SV *)GvAV((const GV *)ITEM_SV(*item));
+        case MDEREF_HV_gvhv_helem: return (SV *)GvHV((const GV *)ITEM_SV(*item));
+        default: return pad[(*item)->pad_offset];
+    }
+}
+
+/* $hash{...} and $array[...], not $x->{...} */
+static bool starts_from_container(int action) {
+    return action == MDEREF_AV_padav_aelem || action == MDEREF_AV_gvav_aelem || action == MDEREF_HV_padhv_helem || action == MDEREF_HV_gvhv_helem;
+}
+
+typedef enum { WORKS, FAILS, NOT_CERTAIN } outcome_t;
+
+static outcome_t outcome_of(pTHX_ SV *value, bool to_hash) {
+    if (!value || SvGMAGICAL(value) || isGV_with_GP(value)) return NOT_CERTAIN;
+    if (!SvROK(value)) return FAILS;
+    if (SvAMAGIC(value) && gv_handler(SvSTASH(SvRV(value)), to_hash ? to_hv_amg : to_av_amg)) return NOT_CERTAIN;
+    return SvTYPE(SvRV(value)) == (to_hash ? SVt_PVHV : SVt_PVAV) ? WORKS : FAILS;
+}
+
+/* Perl makes a single multideref of $x->{a}[0]{b}, which does not tell where it has failed. So this goes the same way again, as
+ * far as it can without running code of the program. All steps before the one that failed have worked. */
+static dereference_t failed_step(pTHX_ const OP *op, const PERL_SI *info, values_t values) {
+    static const dereference_t unknown = { NULL, -1, NULL };
+    dereference_t found = { cUNOPx(op)->op_first, -1, NULL };
+    const UNOP_AUX_item *item = cUNOP_AUXx(op)->op_aux;
+    SV **pad = interrupted_pad(info);
+    SV *value = NULL;
+    UV actions = item->uv;
+    if (!pad) return unknown;
+    do {
+        int action;
+        if ((actions & MDEREF_ACTION_MASK) == MDEREF_reload) actions = (++item)->uv;
+        action = actions & MDEREF_ACTION_MASK;
+        value = subject_of(action, &item, pad, values, value);
+        if (!starts_from_container(action)) {
+            const outcome_t outcome = outcome_of(aTHX_ value, action >= MDEREF_HV_pop_rv2hv_helem);
+            found.step++;
+            found.value = value;
+            if (outcome == FAILS) return found;
+            value = outcome == WORKS ? SvRV(value) : NULL;
+        }
+        value = next_value(aTHX_ value, actions, &item, pad);
+        actions >>= MDEREF_SHIFT;
+    } while (value);
+    return unknown;
+}
+
+/* The op that gives the sub to call: the last one */
+static const OP *called_op(const OP *op) {
+    const OP *kid = op->op_flags & OPf_KIDS ? cUNOPx(op)->op_first : NULL;
+    if (kid && !OpHAS_SIBLING(kid) && kid->op_flags & OPf_KIDS) kid = cUNOPx(kid)->op_first;
+    while (kid && OpHAS_SIBLING(kid)) kid = OpSIBLING(kid);
+    return kid;
+}
+
+static dereference_t interrupted_dereference(pTHX_ const OP *op, const PERL_SI *info, values_t values) {
+    dereference_t found = { NULL, -1, NULL };
+    if (op->op_type == OP_MULTIDEREF) return failed_step(aTHX_ op, info, values);
+    if (values.count < 1) return found;
+    switch (op->op_type) {
+        case OP_RV2SV: case OP_RV2AV: case OP_RV2HV:
+            found.op = op;
+            found.value = values.top[0];
+            break;
+        case OP_ENTERSUB:
+            found.op = called_op(op);
+            found.value = values.top[0];
+            break;
+        case OP_METHOD: case OP_METHOD_NAMED: case OP_METHOD_SUPER: case OP_METHOD_REDIR: case OP_METHOD_REDIR_SUPER:
+            found.op = op;
+            /* The first argument. Its mark is the last one, when the handler is called in a statement of its own. */
+            if (TOPMARK >= 0 && TOPMARK < values.count) found.value = values.top[TOPMARK + 1 - values.count];
+            break;
+        default: break;
+    }
+    return found;
+}
+
+/* "ARRAY reference" or "User object", or nothing for what is no reference */
+static SV *kind_of(pTHX_ SV *value) {
+    if (!value || !SvROK(value)) return newSV(0);
+    if (SvOBJECT(SvRV(value))) return newSVpvf("%" SVf " object", SVfARG(sv_2mortal(sv_ref(NULL, SvRV(value), TRUE))));
+    return newSVpvf("%s reference", sv_reftype(SvRV(value), FALSE));
+}
+
 MODULE = Devel::Pinpoint  PACKAGE = Devel::Pinpoint
 
 PROTOTYPES: DISABLE
 
-# { op, address } of the op that has warned, with { operands } or { undefined, constants }
+# { op, address } of the op that was running, with { operands }, { undefined, constants } or { dereference => { address, step, kind } }
 SV *
 _interrupted()
   CODE:
     const OP *op = interrupted_op(aTHX);
-    const values_t values = interrupted_values(aTHX);
+    const PERL_SI *info = handler_info(aTHX);
+    const values_t values = interrupted_values(info);
+    dereference_t dereference;
     HV *found;
     AV *operands;
-    if (!op || !values.top) XSRETURN_UNDEF;
+    if (!op || !info || !values.top) XSRETURN_UNDEF;
     found = newHV();
     RETVAL = newRV_noinc((SV *)found);
     (void)hv_stores(found, "op", newSVpv(PL_op_name[op->op_type], 0));
@@ -126,5 +277,12 @@ _interrupted()
         (void)hv_stores(found, "constants", newRV_noinc((SV *)constants_of(aTHX_ op)));
     }
     else if ((operands = operands_of(aTHX_ op, values))) (void)hv_stores(found, "operands", newRV_noinc((SV *)operands));
+    else if ((dereference = interrupted_dereference(aTHX_ op, info, values)).op) {
+        HV *details = newHV();
+        (void)hv_stores(details, "address", newSVuv(PTR2UV(dereference.op)));
+        if (dereference.step >= 0) (void)hv_stores(details, "step", newSViv(dereference.step));
+        (void)hv_stores(details, "kind", kind_of(aTHX_ dereference.value));
+        (void)hv_stores(found, "dereference", newRV_noinc((SV *)details));
+    }
   OUTPUT:
     RETVAL
