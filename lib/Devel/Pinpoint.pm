@@ -50,7 +50,7 @@ sub import ($class, @directories) {
         if (length $drawing) {
             # Here it sees this module, as the longer error has to be thrown after it
             my $error = _with_drawing($_[0], $drawing);
-            &$previous_die($error) if $has_previous;
+            &$previous_die("$error") if $has_previous;    # a copy, which it may change
             die $error;
         }
         goto &$previous_die if $has_previous;

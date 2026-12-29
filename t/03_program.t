@@ -145,6 +145,19 @@ App 5: a warning
 App 6: an error
 EXPECTED
 
+is warnings_of(<<'END', '-w'), <<"EXPECTED", 'a handler from before does not change the error';
+use v5.38;
+BEGIN { $SIG{__DIE__} = sub { $_[0] = 'changed' } }
+use Devel::Pinpoint;
+my $none;
+eval { $none->name };
+print STDERR $@;
+END
+Can't call method "name" on an undefined value at program.pl line 5.
+  5 | eval { \$none->name };
+    |        ^^^^^ undef
+EXPECTED
+
 is warnings_of(<<'END', '-w'), <<"EXPECTED", 'a handler for errors from before';
 use v5.38;
 BEGIN { $SIG{__DIE__} = sub { print STDERR "mine: ", ref $_[0] || $_[0] } }
