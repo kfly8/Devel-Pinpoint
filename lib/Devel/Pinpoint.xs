@@ -39,8 +39,9 @@ static values_t interrupted_values(pTHX) {
     return values;
 }
 
-/* A copy which leaves the value alone: a tied one is not fetched again, and a temporary one keeps its text */
-static SV *copy_of(pTHX_ SV *value) { return newSVsv_nomg(value); }
+/* A copy which leaves the value alone: a tied one is not fetched again, and a temporary one keeps its text.
+ * What is a number and a text, as $!, is only the number here. */
+static SV *copy_of(pTHX_ SV *value) { return SvNIOK(value) ? newSVnv(SvNV_nomg(value)) : newSVsv_nomg(value); }
 
 /* The left and the right operand, or nothing when these are not two scalars, as for $hash{...} */
 static AV *operands_of(pTHX_ const OP *op, values_t values) {

@@ -36,7 +36,7 @@ EXPECTED
 }
 
 for my $name (qw(IGNORE DEFAULT)) {
-    is warnings_of("use v5.38; BEGIN { \$SIG{__WARN__} = '$name' } use Devel::Pinpoint; my \$none;\nmy \$sum = \$none + 1;\n", '-w'), <<"EXPECTED", "$name is no handler";
+    is warnings_of("use v5.38; sub $name { print 'called' } BEGIN { \$SIG{__WARN__} = '$name' } use Devel::Pinpoint; my \$none;\nmy \$sum = \$none + 1;\n", '-w'), <<"EXPECTED", "$name is no handler";
 $WARNING 2.
   2 | my \$sum = \$none + 1;
     |           ^^^^^ undef

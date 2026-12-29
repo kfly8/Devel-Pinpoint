@@ -30,14 +30,16 @@ sub import ($class, @directories) {
     B::SourceMap->start(@paths);
 
     my $previous = $SIG{__WARN__};
-    $previous = \&{ Symbol::qualify($previous, 'main') } if $previous && !ref $previous;
+    if ($previous && !ref $previous) {
+        $previous = $previous =~ /\A(?:DEFAULT|IGNORE)\z/ ? undef : \&{ Symbol::qualify($previous, 'main') };
+    }
     $SIG{__WARN__} = sub ($message, @) {
         no warnings;
         # Before any match here, as it reads $1
         my $interrupted = _interrupted();
         my $drawing     = _drawing_for($message, $interrupted);
         $message = _with_drawing($message, $drawing) if length $drawing;
-        # As perl does with the name of a sub that does not exist, such as "DEFAULT"
+        # As perl does with the name of a sub that does not exist
         return warn $message if !$previous || !defined &$previous;
         return &$previous($message);
     };
@@ -94,8 +96,8 @@ sub _undefined_in ($operator, $interrupted) {
 sub _not_numeric_in ($operator, $interrupted, $shown) {
     my $values = $interrupted->{operands};
     return if !$values || $operator->{op} ne $interrupted->{op};
-    # An object may be a number in its own way
-    my @wrong  = grep { defined $values->[$_] && !ref $values->[$_] && _message_about("$values->[$_]") eq $shown } 0, 1;
+    # An object may be a number in its own way. On the left of "x" is a text.
+    my @wrong  = grep { defined $values->[$_] && !ref $values->[$_] && _message_about("$values->[$_]") eq $shown } $operator->{op} eq 'repeat' ? 1 : (0, 1);
     my @ranges = operands_of($operator) or return;
     return map {
         {

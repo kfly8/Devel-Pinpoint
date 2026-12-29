@@ -10,7 +10,7 @@ use Test2::V0;
 use lib 't/lib';
 use Program;
 
-my $SETUP = 'my ($r, @l) = 1; my $user = { name => "kay" }; my $none; sub age ($user) { $user->{age} }'
+my $SETUP = 'use Scalar::Util (); my ($r, @l) = 1; my $user = { name => "kay" }; my $none; sub age ($user) { $user->{age} }'
     . ' package Price { use overload "0+" => sub { "five" }, fallback => 1; sub new { bless {}, shift } }';
 
 # Each statement is a line of the same program, with what is marked in it
@@ -53,17 +53,19 @@ marks_are 'an undefined value' => (
 );
 
 marks_are 'a value that is not a number' => (
-    '$user->{w} = "3kg"; $r = $user->{w} + 1;'                    => '$user->{w} is "3kg"',
-    '$user->{w} = "4kg"; $r = 1 + $user->{w};'                    => '$user->{w} is "4kg"',
-    '@$user{qw(w h)} = qw(5kg 2m); $r = $user->{h} * $user->{w};' => '$user->{w} is "5kg", $user->{h} is "2m"',
-    '$user->{w} = "6kg"; $r = $none + $user->{w};'                => '$user->{w} is "6kg", $none is undef',
-    '$user->{w} = "a\nb"; $r = 7 - $user->{w};'                   => '$user->{w} is "a\nb"',
-    'my $x = q{a\nb}; my $y = "a\nb"; $r = $x + $y;'              => '$y is "a\nb", $x is "a\\\\nb"',
-    '$user->{w} = "long " x 20; $r = 1 + $user->{w};'             => '$user->{w} is "long long long long long long long long long long long l..."',
-    '$r = 3 + Price->new;'                                        => 'Price->new is "five"',
-    '$r = "3kg" + Price->new;'                                    => 'Price->new is "five", "3kg" is "3kg"',
-    '$r = 10; $r -= $user->{name};'                               => '$user->{name} is "kay"',
-    '$r = "3kg" == 3;'                                            => '"3kg" is "3kg"',
+    '$user->{w} = "3kg"; $r = $user->{w} + 1;'                              => '$user->{w} is "3kg"',
+    '$user->{w} = "4kg"; $r = 1 + $user->{w};'                              => '$user->{w} is "4kg"',
+    '@$user{qw(w h)} = qw(5kg 2m); $r = $user->{h} * $user->{w};'           => '$user->{w} is "5kg", $user->{h} is "2m"',
+    '$user->{w} = "6kg"; $r = $none + $user->{w};'                          => '$user->{w} is "6kg", $none is undef',
+    '$user->{w} = "a\nb"; $r = 7 - $user->{w};'                             => '$user->{w} is "a\nb"',
+    'my $x = q{a\nb}; my $y = "a\nb"; $r = $x + $y;'                        => '$y is "a\nb", $x is "a\\\\nb"',
+    '$user->{w} = "long " x 20; $r = 1 + $user->{w};'                       => '$user->{w} is "long long long long long long long long long long long l..."',
+    'my $x = "bad"; my $y = "bad"; $r = $x x $y;'                           => '$y is "bad"',
+    'my $x = Scalar::Util::dualvar(2, "bad"); my $y = "bad"; $r = $x + $y;' => '$y is "bad"',
+    '$r = 3 + Price->new;'                                                  => 'Price->new is "five"',
+    '$r = "3kg" + Price->new;'                                              => 'Price->new is "five", "3kg" is "3kg"',
+    '$r = 10; $r -= $user->{name};'                                         => '$user->{name} is "kay"',
+    '$r = "3kg" == 3;'                                                      => '"3kg" is "3kg"',
 );
 
 marks_are 'no answer is better than a wrong one' => (
