@@ -38,6 +38,10 @@ marks_are 'a method call' => (
     '$h{user}->self->age'                     => '$h{user}->self is User object',
     'No::Such->new; 1'                        => '',
     '__PACKAGE__->new; 1'                     => '',
+    'my $empty = ""; $empty->name'            => '$empty is ""',
+    'my $class = "User"; $class->Other::name' => '',
+    '$h{user}->Other::name'                   => '',
+    '$h{user}->SUPER::name'                   => '',
     'my $class = "No::Such"; $class->new'     => '$class is "No::Such"',
 );
 
@@ -49,6 +53,7 @@ marks_are 'a chain of subscripts' => (
     '$user->{tags}[$i]->{b}{c}'                   => '$user->{tags}[$i]->{b} is "1"',
     '$user->{tags}[$i - 1]{b}{c}'                 => '$user->{tags}[$i - 1] is "a"',
     '$user->{$key}{x}'                            => '$user->{$key} is ARRAY reference',
+    'no warnings; $user->{tags}[$none]{b}'        => '$user->{tags}[$none] is "a"',
     '$h{a}{b}'                                    => '$h{a} is "text"',
     '$config{db}[0]'                              => '$config{db} is "main"',
     '$global->{tags}{x}'                          => '$global->{tags} is ARRAY reference',
@@ -87,8 +92,10 @@ marks_are 'a warning that is fatal' => (
 
 marks_are 'what is left alone' => (
     'die "Can\'t call method \"x\" on an undefined value at x"' => '',
-    '"$user->{tags}{x}"'                                        => '',
-    '$r = $user->{tags}[-3] = 1'                                => '',
+    'no strict "refs"; my $name = "global"; $name->{tags}{x}{y}' => '',
+    'use Hash::Util "lock_keys"; my %locked = (a => 1); lock_keys(%locked); $locked{b}{x}' => '',
+    '"$user->{tags}{x}"' => '',
+    '$r = $user->{tags}[-3] = 1' => '',
 );
 
 my $OVERLOADED = q[package List { use overload '@{}' => sub { print STDERR "called\n"; [ 1, 'text' ] }; sub new { bless {}, shift } } my $list = { l => List->new };];

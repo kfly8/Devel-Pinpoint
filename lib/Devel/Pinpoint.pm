@@ -35,17 +35,15 @@ sub import ($class, @directories) {
     my ($previous_warn, $previous_die) = map { _handler_in($_) } @SIG{ qw(__WARN__ __DIE__) };
     $SIG{__WARN__} = sub ($message, @) {
         no warnings;
-        # Before any match here, as it reads $1
-        my $interrupted = _interrupted();
-        $message = _with_drawing($message, _drawing_for($message, $interrupted));
+        my $drawing = _drawing_for($message);
+        $message = _with_drawing($message, $drawing);
         # As perl does with the name of a sub that does not exist
         return warn $message if !$previous_warn || !defined &$previous_warn;
         return &$previous_warn($message);
     };
     $SIG{__DIE__} = sub ($error, @) {
         no warnings;
-        my $interrupted = _interrupted();
-        my $drawing     = _drawing_for($error, $interrupted);
+        my $drawing = _drawing_for($error);
         $error = _with_drawing($error, $drawing);
         &$previous_die($error) if $previous_die && defined &$previous_die;
         die $error if length $drawing;
@@ -65,11 +63,16 @@ sub _modules_in (@directories) {
     return @found;
 }
 
-# Nothing may go wrong here: the program has to go on, and the message has to come out
-sub _drawing_for ($message, $interrupted) {
-    return '' if !$interrupted || ref $message;
+# Nothing may go wrong here: the program has to go on, and the message has to come out.
+# This has to be called in a statement of its own. So has _interrupted, and before any match, as it reads $1.
+sub _drawing_for ($message) {
+    return '' if ref $message;
     local ($@, $!, $SIG{__DIE__});
-    return eval { _pinpoint($message, $interrupted) } // '';
+    return eval {
+        no warnings qw(numeric uninitialized);    # of an index in $x->[$i]{a}
+        my $interrupted = _interrupted();
+        $interrupted && _pinpoint($message, $interrupted);
+    } // '';
 }
 
 sub _pinpoint ($message, $interrupted) {
@@ -87,7 +90,7 @@ sub _pinpoint ($message, $interrupted) {
 }
 
 sub _pinpoint_dereference ($message, $interrupted) {
-    my $note = note_of($message, $interrupted->{kind}) // return;
+    my $note = note_of($message, $interrupted) // return;
     _index_operators() if !_is_compiling();
     my $dereference = $dereference_at{ $interrupted->{address} };
     if (defined $interrupted->{step}) {

@@ -141,7 +141,8 @@ static SV *index_of(pTHX_ const UNOP_AUX_item *item, int type, bool is_hash, SV 
 static SV *element_of(pTHX_ SV *container, SV *index) {
     if (!index || SvGMAGICAL(index) || SvROK(index) || SvRMAGICAL(container)) return NULL;
     if (SvTYPE(container) == SVt_PVHV) {
-        const HE *entry = hv_fetch_ent((HV *)container, index, FALSE, 0);
+        /* To fetch what is not there is an error for a hash with locked keys */
+        const HE *entry = hv_exists_ent((HV *)container, index, 0) ? hv_fetch_ent((HV *)container, index, FALSE, 0) : NULL;
         return entry ? HeVAL(entry) : NULL;
     }
     else {
@@ -180,9 +181,10 @@ static bool starts_from_container(int action) {
 
 typedef enum { WORKS, FAILS, NOT_CERTAIN } outcome_t;
 
-static outcome_t outcome_of(pTHX_ SV *value, bool to_hash) {
+static outcome_t outcome_of(pTHX_ SV *value, bool to_hash, bool is_strict) {
     if (!value || SvGMAGICAL(value) || isGV_with_GP(value)) return NOT_CERTAIN;
-    if (!SvROK(value)) return FAILS;
+    /* It may be the name of a variable */
+    if (!SvROK(value)) return is_strict ? FAILS : NOT_CERTAIN;
     if (SvAMAGIC(value) && gv_handler(SvSTASH(SvRV(value)), to_hash ? to_hv_amg : to_av_amg)) return NOT_CERTAIN;
     return SvTYPE(SvRV(value)) == (to_hash ? SVt_PVHV : SVt_PVAV) ? WORKS : FAILS;
 }
@@ -203,7 +205,7 @@ static dereference_t failed_step(pTHX_ const OP *op, const PERL_SI *info, values
         action = actions & MDEREF_ACTION_MASK;
         value = subject_of(action, &item, pad, values, value);
         if (!starts_from_container(action)) {
-            const outcome_t outcome = outcome_of(aTHX_ value, action >= MDEREF_HV_pop_rv2hv_helem);
+            const outcome_t outcome = outcome_of(aTHX_ value, action >= MDEREF_HV_pop_rv2hv_helem, cBOOL(op->op_private & HINT_STRICT_REFS));
             found.step++;
             found.value = value;
             if (outcome == FAILS) return found;
@@ -249,15 +251,20 @@ static dereference_t interrupted_dereference(pTHX_ const OP *op, const PERL_SI *
 /* "ARRAY reference" or "User object", or nothing for what is no reference */
 static SV *kind_of(pTHX_ SV *value) {
     if (!value || !SvROK(value)) return newSV(0);
-    if (SvOBJECT(SvRV(value))) return newSVpvf("%" SVf " object", SVfARG(sv_2mortal(sv_ref(NULL, SvRV(value), TRUE))));
+    if (SvOBJECT(SvRV(value))) return newSVpvf("%" SVf " object", SVfARG(sv_ref(NULL, SvRV(value), TRUE)));
     return newSVpvf("%s reference", sv_reftype(SvRV(value), FALSE));
+}
+
+/* The text of what is no reference, as perl has seen it: a tied variable is not fetched again */
+static SV *text_of(pTHX_ SV *value) {
+    return value && SvOK(value) && !SvROK(value) ? newSVpvf("%" SVf, SVfARG(sv_mortalcopy_flags(value, 0))) : newSV(0);
 }
 
 MODULE = Devel::Pinpoint  PACKAGE = Devel::Pinpoint
 
 PROTOTYPES: DISABLE
 
-# { op, address } of the op that was running, with { operands }, { undefined, constants } or { dereference => { address, step, kind } }
+# { op, address } of the op that was running, with { operands }, { undefined, constants } or { dereference => { address, step, kind, text } }
 SV *
 _interrupted()
   CODE:
@@ -282,6 +289,7 @@ _interrupted()
         (void)hv_stores(details, "address", newSVuv(PTR2UV(dereference.op)));
         if (dereference.step >= 0) (void)hv_stores(details, "step", newSViv(dereference.step));
         (void)hv_stores(details, "kind", kind_of(aTHX_ dereference.value));
+        (void)hv_stores(details, "text", text_of(aTHX_ dereference.value));
         (void)hv_stores(found, "dereference", newRV_noinc((SV *)details));
     }
   OUTPUT:
