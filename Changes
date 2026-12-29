@@ -2,5 +2,5 @@ Revision history for Perl extension Devel-Pinpoint
 
 {{$NEXT}}
 
-    - original version
+    - First version: points at the undefined or not numeric value that a warning is about
 
