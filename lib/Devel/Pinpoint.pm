@@ -33,21 +33,26 @@ sub import ($class, @directories) {
     B::SourceMap->start(@paths);
 
     my ($previous_warn, $previous_die) = map { _handler_in($_) } @SIG{ qw(__WARN__ __DIE__) };
-    $SIG{__WARN__} = sub ($message, @) {
+    # With goto, a handler from before sees who has called this one
+    $SIG{__WARN__} = sub {
         no warnings;
-        my $drawing = _drawing_for($message);
-        $message = _with_drawing($message, $drawing);
+        my $drawing = _drawing_for($_[0]);
+        my $message = _with_drawing($_[0], $drawing);
         # As perl does with the name of a sub that does not exist
         return warn $message if !$previous_warn || !defined &$previous_warn;
-        return &$previous_warn($message);
+        @_ = ($message);
+        goto &$previous_warn;
     };
-    $SIG{__DIE__} = sub ($error, @) {
+    $SIG{__DIE__} = sub {
         no warnings;
-        my $drawing = _drawing_for($error);
-        $error = _with_drawing($error, $drawing);
-        &$previous_die($error) if $previous_die && defined &$previous_die;
-        die $error if length $drawing;
-        return;
+        my $drawing      = _drawing_for($_[0]);
+        my $has_previous = $previous_die && defined &$previous_die;
+        if (length $drawing) {
+            my $error = _with_drawing($_[0], $drawing);
+            &$previous_die($error) if $has_previous;
+            die $error;
+        }
+        goto &$previous_die if $has_previous;
     };
     return;
 }
@@ -66,7 +71,7 @@ sub _modules_in (@directories) {
 # Nothing may go wrong here: the program has to go on, and the message has to come out.
 # This has to be called in a statement of its own. So has _interrupted, and before any match, as it reads $1.
 sub _drawing_for ($message) {
-    return '' if ref $message;
+    return '' if length ref $message;
     local ($@, $!, $SIG{__DIE__});
     return eval {
         no warnings qw(numeric uninitialized);    # of an index in $x->[$i]{a}

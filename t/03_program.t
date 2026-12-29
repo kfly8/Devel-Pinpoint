@@ -133,6 +133,18 @@ $ERROR 8.
 It has failed: 65280
 EXPECTED
 
+is warnings_of(<<'END', '-w'), <<'EXPECTED', 'the handlers from before see who has called';
+use v5.38;
+BEGIN { $SIG{$_} = sub { print STDERR join(' ', (caller)[ 0, 2 ]), ": $_[0]" } for qw(__WARN__ __DIE__) }
+use Devel::Pinpoint;
+package App;
+warn "a warning\n";
+eval { die "an error\n" };
+END
+App 5: a warning
+App 6: an error
+EXPECTED
+
 is warnings_of(<<'END', '-w'), <<"EXPECTED", 'a handler for errors from before';
 use v5.38;
 BEGIN { $SIG{__DIE__} = sub { print STDERR "mine: ", ref $_[0] || $_[0] } }

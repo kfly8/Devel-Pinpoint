@@ -92,6 +92,7 @@ marks_are 'a warning that is fatal' => (
 
 marks_are 'what is left alone' => (
     'die "Can\'t call method \"x\" on an undefined value at x"' => '',
+    '$_ = q(x" on an undefined value at y); $user->$_' => '',
     'no strict "refs"; my $name = "global"; $name->{tags}{x}{y}' => '',
     'use Hash::Util "lock_keys"; my %locked = (a => 1); lock_keys(%locked); $locked{b}{x}' => '',
     '"$user->{tags}{x}"' => '',

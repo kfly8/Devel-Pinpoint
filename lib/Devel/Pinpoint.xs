@@ -183,8 +183,8 @@ typedef enum { WORKS, FAILS, NOT_CERTAIN } outcome_t;
 
 static outcome_t outcome_of(pTHX_ SV *value, bool to_hash, bool is_strict) {
     if (!value || SvGMAGICAL(value) || isGV_with_GP(value)) return NOT_CERTAIN;
-    /* It may be the name of a variable */
-    if (!SvROK(value)) return is_strict ? FAILS : NOT_CERTAIN;
+    /* A text may be the name of a variable */
+    if (!SvROK(value)) return is_strict || !SvOK(value) ? FAILS : NOT_CERTAIN;
     if (SvAMAGIC(value) && gv_handler(SvSTASH(SvRV(value)), to_hash ? to_hv_amg : to_av_amg)) return NOT_CERTAIN;
     return SvTYPE(SvRV(value)) == (to_hash ? SVt_PVHV : SVt_PVAV) ? WORKS : FAILS;
 }

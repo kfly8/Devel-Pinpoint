@@ -10,7 +10,7 @@ my $NAME = qr/".*?"/s;
 # What perl says when a value is not what is needed to dereference it, or to call a method on it. The function gets what was
 # matched, and what is known of the value: its kind, such as "ARRAY reference", or its text when it is no reference.
 my @ERRORS = (
-    [ qr/\ACan't call method $NAME on an undefined value at / => sub ($matched, $value) { 'undef' } ],
+    [ qr/\ACan't call method $NAME on an undefined value at / => sub ($matched, $value) { defined($value->{kind} // $value->{text}) ? undef : 'undef' } ],
     [ qr/\ACan't call method $NAME on unblessed reference at / => sub ($matched, $value) { $value->{kind} // 'unblessed reference' } ],
     [ qr/\ACan't call method $NAME without a package or object reference at / => sub ($matched, $value) { defined $value->{text} ? qq{"$value->{text}"} : undef } ],
     [ qr/\ACan't locate object method $NAME via package "(.*?)" (?:at |\()/s => \&_note_of_class ],
