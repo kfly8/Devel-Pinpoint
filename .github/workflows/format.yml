@@ -1,0 +1,21 @@
+# Checks the layout and lints the Perl code with Camello. Before a commit, run the same commands without
+# "--check". Format everything again when changing the version
+# Build.PL is not in the list: Minilla writes it for each release
+name: format
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  format:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: kfly8/Camello@8856014c80ea6b76c41eee8bb6612a6534e89024 # v0.2.5, with an action
+      - run: camello format --check lib t author eg
+      - run: camello check lib t author eg

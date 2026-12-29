@@ -1,0 +1,122 @@
+=pod
+
+A program does the same as without this module, and the messages always come out.
+
+=cut
+
+use v5.38;
+use Test2::V0;
+
+use lib 't/lib';
+use Program;
+
+my $WARNING = "Use of uninitialized value \$none in addition (+) at program.pl line";
+
+is warnings_of(<<'END'), <<"EXPECTED", 'the handler of the program gets the whole message';
+use v5.38;
+my $none;
+local $SIG{__WARN__} = sub { print STDERR "mine: @_" };
+my $sum = $none + 1;
+END
+mine: $WARNING 4.
+EXPECTED
+
+write_file 'Handler.pm', <<'END';
+package Handler;
+sub import { $SIG{__WARN__} = $_[1] eq 'name' ? 'Handler::handle' : \&handle }
+sub handle { print STDERR scalar(@_), " argument: $_[0]" }
+1;
+END
+for my $form (qw(name code)) {
+    is warnings_of("use v5.38; my \$none;\nmy \$sum = \$none + 1;\n", "-MHandler=$form", '-MDevel::Pinpoint'), <<"EXPECTED", "a handler from before, as a $form";
+1 argument: $WARNING 2.
+  2 | my \$sum = \$none + 1;
+    |           ^^^^^ undef
+EXPECTED
+}
+
+is warnings_of(<<'END'), <<'EXPECTED', 'other warnings are left alone';
+use v5.38;
+package Problem { sub new ($class) { bless {}, $class } use overload '""' => sub { "an object\n" } }
+BEGIN { $SIG{__WARN__} = do { my $pinpoint = $SIG{__WARN__}; sub { print STDERR ref $_[0], ': '; $pinpoint->(@_) } } }
+warn Problem->new;
+warn "a text\n";
+END
+Problem: an object
+: a text
+EXPECTED
+
+is warnings_of(<<'END'), <<"EXPECTED", 'nothing of the program changes';
+use v5.38;
+my $none;
+$SIG{__DIE__} = sub { print STDERR "died: @_" };
+eval { local $SIG{__DIE__}; die "before\n" };
+$! = 2;
+"text" =~ /(e)/;
+my $sum = $none + 1;
+print STDERR "sum=$sum error=$@", "errno=", $! + 0, " match=$1\n";
+END
+$WARNING 7.
+  7 | my \$sum = \$none + 1;
+    |           ^^^^^ undef
+sum=1 error=before
+errno=2 match=e
+EXPECTED
+
+mkdir((write_file('x', '') =~ s/x\z//r) . 'lib') or die $!;
+my $library = write_file('lib/Total.pm', <<'END') =~ s/\/Total\.pm\z//r;
+package Total;
+use v5.38;
+my $none;
+our $early; BEGIN { my $x; $early = $x + 1 }
+sub of ($order) { return $order->{price} * $order->{count} }
+my $sum = $none + 1;
+1;
+END
+my $program = "use v5.38;\nuse Total;\nTotal::of({ price => 100 });\nmy \$none; my \$n = \$none + Total::of({ price => 1, count => 1 });\n";
+my $message = 'Use of uninitialized value';
+is warnings_of($program, "-I$library", "-MDevel::Pinpoint=$library"), <<"EXPECTED", 'the modules of a directory';
+$message \$x in addition (+) at lib/Total.pm line 4.
+$message \$none in addition (+) at lib/Total.pm line 6.
+$message in multiplication (*) at lib/Total.pm line 5.
+  5 | sub of (\$order) { return \$order->{price} * \$order->{count} }
+    |                                            ^^^^^^^^^^^^^^^ undef
+$message \$none in addition (+) at program.pl line 4.
+  4 | my \$none; my \$n = \$none + Total::of({ price => 1, count => 1 });
+    |                   ^^^^^ undef
+EXPECTED
+is warnings_of($program =~ s/use Total/require Total/r, "-I$library", "-MDevel::Pinpoint=$library"), <<"EXPECTED", 'when it is loaded late';
+$message \$x in addition (+) at lib/Total.pm line 4.
+$message \$none in addition (+) at lib/Total.pm line 6.
+  6 | my \$sum = \$none + 1;
+    |           ^^^^^ undef
+$message in multiplication (*) at lib/Total.pm line 5.
+  5 | sub of (\$order) { return \$order->{price} * \$order->{count} }
+    |                                            ^^^^^^^^^^^^^^^ undef
+$message \$none in addition (+) at program.pl line 4.
+  4 | my \$none; my \$n = \$none + Total::of({ price => 1, count => 1 });
+    |                   ^^^^^ undef
+EXPECTED
+like warnings_of($program, "-I$library"), qr/line 5\.\n\Q$message\E/, 'not without the directory';
+
+is warnings_of($program, "-I$library", '-MDevel::Pinpoint', "-MDevel::Pinpoint=$library"), warnings_of($program, "-I$library", "-MDevel::Pinpoint=$library"),
+   'the same when it is used twice';
+
+is warnings_of(<<'END'), <<"EXPECTED", 'a tied variable is read once';
+use v5.38;
+package Counter { sub TIESCALAR ($class) { bless [], $class } sub FETCH ($self) { print STDERR "fetched\n"; undef } }
+tie my $none, 'Counter';
+my $sum = $none + 1;
+my $text = "a $none b";
+END
+fetched
+$WARNING 4.
+  4 | my \$sum = \$none + 1;
+    |           ^^^^^ undef
+fetched
+Use of uninitialized value \$none in concatenation (.) or string at program.pl line 5.
+  5 | my \$text = "a \$none b";
+    |               ^^^^^ undef
+EXPECTED
+
+done_testing;

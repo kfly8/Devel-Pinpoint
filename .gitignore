@@ -30,4 +30,6 @@ MYMETA.*
 
 /Devel-Pinpoint-*
 lib/Devel/Pinpoint.c
-!lib/Devel/ppport.h
+
+cpanfile.snapshot
+/.camello-cache/

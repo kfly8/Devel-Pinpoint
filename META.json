@@ -1,5 +1,5 @@
 {
-   "abstract" : "It's new $module",
+   "abstract" : "Point at the value that a warning is about",
    "author" : [
       "kobaken <kentafly88@gmail.com>"
    ],
@@ -42,17 +42,19 @@
       },
       "runtime" : {
          "requires" : {
-            "perl" : "5.008001"
+            "B::SourceMap" : "v0.0.5",
+            "perl" : "v5.38.0"
          }
       },
       "test" : {
          "requires" : {
-            "Test::More" : "0.98"
+            "Test2::V0" : "0.000147"
          }
       }
    },
    "release_status" : "unstable",
    "version" : "0.01",
+   "x_authority" : "cpan:KFLY",
    "x_serialization_backend" : "JSON::PP version 4.16",
    "x_static_install" : 0
 }

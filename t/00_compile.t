@@ -1,9 +1,7 @@
-use strict;
-use Test::More 0.98;
+use v5.38;
+use Test2::V0;
 
-use_ok $_ for qw(
-    Devel::Pinpoint
-);
+use Devel::Pinpoint ();
+ok lives { Devel::Pinpoint->VERSION }, 'loaded';
 
 done_testing;
-
