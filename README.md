@@ -66,6 +66,7 @@ This points into what comes after it in the program, and into the modules in the
 - Warnings of functions such as `join` and `sprintf`, and of matches, are left as they are. So are errors of a
 dereference inside of a string.
 - An error that `eval` catches is longer, too. A program that compares all of `$@` with a text notices this.
+- A handler in `$SIG{__DIE__}` from before this module is called with the longer error, and has one more `caller` then.
 - A program that sets `$SIG{__WARN__}` or `$SIG{__DIE__}` itself replaces the one of this module, and gets the message
 of Perl.
 - Messages from a `BEGIN` block, from a string `eval`, and from other threads than the first one are not explained.

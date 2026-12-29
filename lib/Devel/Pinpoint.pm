@@ -48,6 +48,7 @@ sub import ($class, @directories) {
         my $drawing      = _drawing_for($_[0]);
         my $has_previous = $previous_die && defined &$previous_die;
         if (length $drawing) {
+            # Here it sees this module, as the longer error has to be thrown after it
             my $error = _with_drawing($_[0], $drawing);
             &$previous_die($error) if $has_previous;
             die $error;
@@ -266,6 +267,8 @@ This points into what comes after it in the program, and into the modules in the
 dereference inside of a string.
 
 =item * An error that C<eval> catches is longer, too. A program that compares all of C<$@> with a text notices this.
+
+=item * A handler in C<$SIG{__DIE__}> from before this module is called with the longer error, and has one more C<caller> then.
 
 =item * A program that sets C<$SIG{__WARN__}> or C<$SIG{__DIE__}> itself replaces the one of this module, and gets the message
 of Perl.

@@ -11,7 +11,7 @@ my $NAME = qr/".*?"/s;
 # matched, and what is known of the value: its kind, such as "ARRAY reference", or its text when it is no reference.
 my @ERRORS = (
     [ qr/\ACan't call method $NAME on an undefined value at / => sub ($matched, $value) { defined($value->{kind} // $value->{text}) ? undef : 'undef' } ],
-    [ qr/\ACan't call method $NAME on unblessed reference at / => sub ($matched, $value) { $value->{kind} // 'unblessed reference' } ],
+    [ qr/\ACan't call method $NAME on unblessed reference at / => sub ($matched, $value) { $value->{kind} } ],
     [ qr/\ACan't call method $NAME without a package or object reference at / => sub ($matched, $value) { defined $value->{text} ? qq{"$value->{text}"} : undef } ],
     [ qr/\ACan't locate object method $NAME via package "(.*?)" (?:at |\()/s => \&_note_of_class ],
     [ qr/\ACan't use an undefined value as an? \w+ reference at / => sub ($matched, $value) { 'undef' } ],
