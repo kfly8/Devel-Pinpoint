@@ -93,7 +93,7 @@ sub _wide_operands ($function, $interrupted, @) {
 # Between the operands of a print or a say is $, and a print has $\ behind them. To read a tied one would run its code.
 sub _has_wide_separator ($op) {
     my @separators = ($op =~ /\A(?:print|say)\z/ ? \$, : (), $op eq 'print' ? \$\ : ());
-    return scalar grep { tied $$_ || _is_wide($$_) } @separators;
+    return scalar grep { defined tied $$_ || _is_wide($$_) } @separators;
 }
 
 # The operands with the text that a printf writes: the format, and those for a plain %s. A %c makes another character of its value, and
@@ -116,6 +116,7 @@ sub _note_of_wide ($text) {
 }
 
 sub _text_and_offset ($function, $interrupted, @) {
+    return if $interrupted->{uses_bytes};    # then the length is another one
     my ($pairs, $lists) = operands_with_values($function, $interrupted) or return;
     return if @$lists || @$pairs < 2;
     my ($text, $offset, $length) = @$pairs;
@@ -149,9 +150,12 @@ my $MOST_CHARACTERS = 40;
 
 sub _shown ($value) {
     return 'undef' if !defined $value;
-    return "$value" if looks_like_number($value) && $value !~ /\s/;
-    return 0 + $value if Devel::Pinpoint::_has_number($value);
-    return length $value > $MOST_CHARACTERS ? '"' . substr($value, 0, $MOST_CHARACTERS) . '"...' : qq{"$value"};
+    my $text      = "$value";
+    my $is_number = looks_like_number($text) && $text !~ /\s/;
+    # Perl takes the number of a value that has a number and another text, as $! has
+    return 0 + $value if Devel::Pinpoint::_has_number($value) && !($is_number && $text == $value);
+    return $text if $is_number;
+    return length $text > $MOST_CHARACTERS ? '"' . substr($text, 0, $MOST_CHARACTERS) . '"...' : qq{"$text"};
 }
 
 1;

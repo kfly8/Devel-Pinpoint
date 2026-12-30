@@ -203,6 +203,11 @@ typedef struct {
     SV       *value;
 } dereference_t;
 
+/* Whether the code that was interrupted has a "use bytes" */
+static bool uses_bytes(const PERL_SI *info) {
+    return info->si_cxix >= 0 && CopHINTS_get(info->si_cxstack[0].blk_oldcop) & HINT_BYTES;
+}
+
 /* The lexical variables of the code that was interrupted. The handler is the first sub on its stack of calls, and has saved them. */
 static SV **interrupted_pad(const PERL_SI *info) {
     const PERL_CONTEXT *context = info->si_cxix >= 0 ? &info->si_cxstack[0] : NULL;
@@ -381,6 +386,7 @@ _interrupted()
     RETVAL = newRV_noinc((SV *)found);
     (void)hv_stores(found, "op", newSVpv(PL_op_name[op->op_type], 0));
     (void)hv_stores(found, "address", newSVuv(PTR2UV(op)));
+    if (uses_bytes(info)) (void)hv_stores(found, "uses_bytes", newSViv(1));
     if (op->op_type == OP_MULTICONCAT) {
         (void)hv_stores(found, "undefined", newRV_noinc((SV *)undefined_arguments(aTHX_ op, values)));
         if (op->op_private & OPpMULTICONCAT_FAKE) (void)hv_stores(found, "is_sprintf", newSViv(1));

@@ -69,6 +69,7 @@ sub conversions_in ($format) {
     while ($format =~ /\G[^%]*+%(?:%|([-+ 0#]*(\*?v)?(?:[0-9]+|\*)?(\.(?:[0-9]+|\*)?)?)(?:hh?|ll?|[qLVztj])?([csdiuoxXeEfFgGaAbBDUO]))/gc) {
         my ($how, $vector, $precision, $letter) = ($1, $2, $3, $4);
         next if !defined $letter;
+        return if $vector && $letter !~ /[diuoxXbBDUO]/;
         my $is_other = $vector || $letter eq 'c' || $letter eq 's' && $precision;
         push @uses, ('*') x ($how =~ tr/*//), $is_other ? '?' : $letter eq 's' ? 's' : 'number';
     }

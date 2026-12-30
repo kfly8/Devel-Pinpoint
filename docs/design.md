@@ -51,7 +51,7 @@ Perl does not tell which operand is not a number. A `%s` can have the same text 
 ## Values that are defined
 
 `Value.pm` has a table of messages such as `Illegal division by zero`, by the name of the op. Some mean a certain operand, as the right one
-of a division. For others it looks at the values: which of them has a character above U+00FF, or how many values the format of a
+of a division. For others it looks at the values: which of them have a character above U+00FF, all of which need an encoding, or how many values the format of a
 `sprintf` needs. The text of an object is not known without running its code, so there is no answer then.
 
 ## One op for many subscripts
