@@ -120,7 +120,7 @@ static AV *constants_of(pTHX_ const OP *op) {
 static bool has_operands_on_stack(const OP *op) {
     switch (op->op_type) {
         case OP_PRINT: case OP_SAY: case OP_PRTF: case OP_SPRINTF: case OP_JOIN: case OP_PACK: case OP_DIE: case OP_WARN:
-        case OP_SUBSTR: case OP_INDEX: case OP_RINDEX: return TRUE;
+        case OP_SUBSTR: case OP_INDEX: case OP_RINDEX: case OP_HEX: case OP_OCT: return TRUE;
         /* What the optimizer makes of substr($x, 0, $length) */
         default: return strEQ(PL_op_name[op->op_type], "substr_left");
     }

@@ -44,7 +44,7 @@ sub marks_of ($setup, @lines) {
         ($line, $source) = ($1, $2) if /\A\s*(\d+) \| (.*)/;
         next if !/\A\s+\| (\s*)(\^+) (.+)/;
         my ($text, $note) = (substr($source, length $1, length $2), $3);
-        push $marks[ $line - 2 ]->@*, $note =~ /\Acontains / ? "$text $note" : "$text is $note";
+        push $marks[ $line - 2 ]->@*, $note =~ /\A(?:contains|has|needs) / ? "$text $note" : "$text is $note";
     }
     return map { join ', ', @$_ } @marks;
 }
