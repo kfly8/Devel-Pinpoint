@@ -73,18 +73,21 @@ sub _handler_in ($handler) {
 
 # In lib and t/lib, and in the directories of -I. Those of prove are in PERL5LIB, so all of @INC is searched.
 sub _modules () {
-    my %is_of_perl  = map { $_ => 1 } grep { defined } @Config{ map { ("${_}libexp", "${_}archexp") } qw(site vendor) }, @Config{ qw(privlibexp archlibexp) };
-    my $current     = _with_slash(Cwd::getcwd());
-    my @directories = grep { -d } 'lib', 't/lib', grep { !ref && !$is_of_perl{$_} } @INC;
-    # All that is below the current directory could be a whole home directory
-    @directories = grep { index($current, _with_slash(Cwd::abs_path($_))) != 0 } @directories;
+    no warnings;    # the program has to start, whatever is in @INC, and when a directory cannot be read
+    my %is_of_perl = map { $_ => 1 } @Config{ map { ("${_}libexp", "${_}archexp") } qw(site vendor) }, @Config{ qw(privlibexp archlibexp) };
+    my $current    = _with_slash(Cwd::getcwd());
+    # Not all that is below the current directory, which could be a whole home directory
+    my @directories = grep { !_is_installed("$_/") && index($current, _with_slash(Cwd::abs_path($_))) != 0 }
+        grep { -d } 'lib', 't/lib', grep { !ref && !$is_of_perl{$_} } @INC;
 
     my @found;
-    no warnings 'File::Find';    # of a directory that cannot be read
     File::Find::find({ no_chdir => 1, follow_fast => 1, follow_skip => 2, wanted => sub { push @found, $_ if /\.pm\z/ } }, @directories) if @directories;
-    # Left out is where cpanm and carton install modules. Perl loads ./plugins/Shop.pm as plugins/Shop.pm.
-    return grep { !m{(?:\A|/)lib/perl5/} } map { s{\A\./+}{}r } @found;
+    # Perl loads ./plugins/Shop.pm as plugins/Shop.pm
+    return grep { !_is_installed($_) } map { s{\A\./+}{}r } @found;
 }
+
+# By cpanm or carton
+sub _is_installed ($path) { return $path =~ m{(?:\A|/)lib/perl5/} }
 
 sub _with_slash ($path) { return ($path // '') =~ s{/*\z}{/}r }
 
@@ -410,7 +413,8 @@ C<sort>, C<split> and C<mkdir> are left as they are. So are errors of a derefere
 =item * A program that sets C<$SIG{__WARN__}> or C<$SIG{__DIE__}> itself replaces the one of this module, and gets the message
 of Perl.
 
-=item * Modules in other directories are left out when only C<use lib> in the program names them, and so are those of C<-I.>
+=item * Modules in other directories are left out when only C<use lib> in the program names them, and so are those of
+C<-I.> and of any other directory that the current one is in.
 
 =item * Messages from a C<BEGIN> block, from a string C<eval>, and from other threads than the first one are not explained.
 

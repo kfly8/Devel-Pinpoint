@@ -78,8 +78,8 @@ An address can be used again after its op is gone. So the name of the op, and th
 The program, and the modules of its own: those in `lib` and `t/lib`, and in the directories of `@INC` that are not of perl. So `-I` of perl
 and of prove is enough, and there is no option for it that has to be written, too. `import` takes no arguments, to keep them for options.
 
-Two kinds are left out: modules in a `lib/perl5`, where cpanm and carton install them, and all that is below the current directory, as
-for `-I.`, which could be a whole home directory.
+Two kinds are left out: modules in a `lib/perl5`, where cpanm and carton install them, and a directory that the
+current one is in, as with `-I.`, as all that is below it could be a whole home directory.
 
 ## What must not happen
 

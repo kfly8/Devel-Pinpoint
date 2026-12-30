@@ -172,7 +172,8 @@ All of them are also explained when `use warnings FATAL => 'all'` turns a warnin
 - A handler in `$SIG{__DIE__}` from before this module is called with the longer error, and has one more `caller` then.
 - A program that sets `$SIG{__WARN__}` or `$SIG{__DIE__}` itself replaces the one of this module, and gets the message
 of Perl.
-- Modules in other directories are left out when only `use lib` in the program names them, and so are those of `-I.`
+- Modules in other directories are left out when only `use lib` in the program names them, and so are those of
+`-I.` and of any other directory that the current one is in.
 - Messages from a `BEGIN` block, from a string `eval`, and from other threads than the first one are not explained.
 
 # SEE ALSO

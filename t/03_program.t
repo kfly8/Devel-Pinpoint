@@ -114,6 +114,7 @@ my $more = File::Temp->newdir;
 copy("$library/Total.pm", $more) or die $!;
 is warnings_of("use lib '$more'; use Devel::Pinpoint; $program", '-MDevel::Pinpoint') =~ s/\Q$more/lib/gr, $explained, 'the second time with more directories';
 
+is warnings_of("BEGIN { push \@INC, undef, sub { } } use Devel::Pinpoint; $program", "-I$library", '-w'), $explained, 'with all that can be in @INC';
 my $current = getcwd();
 chdir "$library/.." or die $!;
 is warnings_of($program, '-Ilib', '-MDevel::Pinpoint'), $explained, 'a directory of -I';
