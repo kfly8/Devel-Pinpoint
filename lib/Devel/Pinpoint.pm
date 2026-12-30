@@ -413,7 +413,7 @@ C<sort>, C<split> and C<mkdir> are left as they are. So are errors of a derefere
 =item * A program that sets C<$SIG{__WARN__}> or C<$SIG{__DIE__}> itself replaces the one of this module, and gets the message
 of Perl.
 
-=item * Modules in other directories are left out when only C<use lib> in the program names them, and so are those of
+=item * Modules in other directories are left out when C<use lib> adds them after this module is loaded, as with C<-M>. So are those of
 C<-I.> and of any other directory that the current one is in.
 
 =item * Messages from a C<BEGIN> block, from a string C<eval>, and from other threads than the first one are not explained.
