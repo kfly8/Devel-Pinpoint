@@ -97,7 +97,8 @@ Can't locate object method "year" via package "Shop::Date" at app.pl line 19.
 
 ### A dereference
 
-In `$order->{items}[0]{price}`, the part is marked that is not what it should be:
+In `$order->{items}[0]{price}`, the part is marked that is not what it should be. The same goes for the other
+kinds, as in `Not an ARRAY reference` and `Not a CODE reference`:
 
 ```perl
 Can't use an undefined value as an ARRAY reference at app.pl line 20.
@@ -116,7 +117,8 @@ Can't use an undefined value as a subroutine reference at app.pl line 23.
 
 ### A number that cannot be used
 
-Also a digit that `oct` does not know, and a number that is too large for `hex` or `oct`:
+Also `Illegal octal digit` and `Illegal binary digit`, `Integer overflow in hexadecimal number`,
+`Hexadecimal number > 0xffffffff non-portable`, `Non-finite repeat count does nothing`, and `Cannot chr Inf`:
 
 ```perl
 Illegal division by zero at app.pl line 24.
@@ -144,7 +146,7 @@ Negative repeat count does nothing at app.pl line 30.
 
 ### A text or a format that does not fit
 
-Also for `print` and `printf`:
+Also `Wide character` in `print`, `printf`, `hex` and `oct`, and the same problems of the format of a `printf`:
 
 ```perl
 Wide character in say at app.pl line 31.

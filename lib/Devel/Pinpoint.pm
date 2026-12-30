@@ -317,7 +317,8 @@ C<lc>, and for what is in front of a C<=~>:
 
 =head3 A dereference
 
-In C<< $order->{items}[0]{price} >>, the part is marked that is not what it should be:
+In C<< $order->{items}[0]{price} >>, the part is marked that is not what it should be. The same goes for the other
+kinds, as in C<Not an ARRAY reference> and C<Not a CODE reference>:
 
     Can't use an undefined value as an ARRAY reference at app.pl line 20.
       20 | my @notes = @{ $order->{notes} };
@@ -334,7 +335,8 @@ In C<< $order->{items}[0]{price} >>, the part is marked that is not what it shou
 
 =head3 A number that cannot be used
 
-Also a digit that C<oct> does not know, and a number that is too large for C<hex> or C<oct>:
+Also C<Illegal octal digit> and C<Illegal binary digit>, C<Integer overflow in hexadecimal number>,
+C<< Hexadecimal number > 0xffffffff non-portable >>, C<Non-finite repeat count does nothing>, and C<Cannot chr Inf>:
 
     Illegal division by zero at app.pl line 24.
       24 | my $each = $order->{price} / $order->{people};
@@ -360,7 +362,7 @@ Also a digit that C<oct> does not know, and a number that is too large for C<hex
 
 =head3 A text or a format that does not fit
 
-Also for C<print> and C<printf>:
+Also C<Wide character> in C<print>, C<printf>, C<hex> and C<oct>, and the same problems of the format of a C<printf>:
 
     Wide character in say at app.pl line 31.
       31 | say $user->{title};
