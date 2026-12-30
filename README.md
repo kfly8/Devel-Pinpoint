@@ -46,7 +46,8 @@ the one of Perl.
 ## What it explains
 
 - The warnings `Use of uninitialized value` and `isn't numeric`, for operators such as `+`, `==`, `lt` and `.`, and for
-strings with variables. Also when `use warnings FATAL => 'all'` turns them into errors.
+strings with variables. Also for functions such as `say`, `join`, `sprintf` and `lc`, and for what is in front of a `=~`.
+Also when `use warnings FATAL => 'all'` turns them into errors.
 - Errors of a method call: `Can't call method "name" on an undefined value`, `on unblessed reference`, and
 `Can't locate object method`.
 - Errors of a dereference: `Not a HASH reference`, `Can't use an undefined value as an ARRAY reference`, and
@@ -63,8 +64,8 @@ This points into what comes after it in the program, and into the modules in the
 
 # LIMITATIONS
 
-- Warnings of functions such as `join` and `sprintf`, and of matches, are left as they are. So are errors of a
-dereference inside of a string.
+- Warnings about the key in `$count{ $user->{plan} }`, about a string with nothing but a variable, and of functions such as
+`sort`, `split` and `mkdir` are left as they are. So are errors of a dereference inside of a string.
 - An error that `eval` catches is longer, too. A program that compares all of `$@` with a text notices this.
 - A handler in `$SIG{__DIE__}` from before this module is called with the longer error, and has one more `caller` then.
 - A program that sets `$SIG{__WARN__}` or `$SIG{__DIE__}` itself replaces the one of this module, and gets the message

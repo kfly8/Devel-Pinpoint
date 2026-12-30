@@ -42,7 +42,9 @@ sub marks_of ($setup, @lines) {
     my ($line, $source);
     for (split /\n/, $printed) {
         ($line, $source) = ($1, $2) if /\A\s*(\d+) \| (.*)/;
-        push $marks[ $line - 2 ]->@*, substr($source, length $1, length $2) . " is $3" if /\A\s+\| (\s*)(\^+) (.+)/;
+        next if !/\A\s+\| (\s*)(\^+) (.+)/;
+        my ($text, $note) = (substr($source, length $1, length $2), $3);
+        push $marks[ $line - 2 ]->@*, $note =~ /\Acontains / ? "$text $note" : "$text is $note";
     }
     return map { join ', ', @$_ } @marks;
 }

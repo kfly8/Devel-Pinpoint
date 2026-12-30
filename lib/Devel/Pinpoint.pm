@@ -12,6 +12,7 @@ use XSLoader;
 
 use Devel::Pinpoint::Concatenation qw(arguments_of);
 use Devel::Pinpoint::Dereference qw(note_of);
+use Devel::Pinpoint::Function qw(undefined_operands not_numeric_operands);
 use Devel::Pinpoint::Source qw(operands_of drawing_of text_of);
 
 XSLoader::load(__PACKAGE__, $VERSION);
@@ -20,6 +21,7 @@ my $NOT_NUMERIC = qr/\AArgument (".*") isn't numeric/s;
 
 my @paths;          # the files to point into
 my %operator_at;    # by the address of the op
+my %function_at;
 my %dereference_at;
 my %chain_from;    # the dereferences in $x->{a}[0]{b}, by the address of the innermost op and their level
 
@@ -87,12 +89,27 @@ sub _pinpoint ($message, $interrupted) {
     my ($not_numeric) = $message =~ $NOT_NUMERIC;
     return if !$is_undefined && !defined $not_numeric;
 
-    my $operator = _operator_at($interrupted->{address}) or return;
+    my $operator = _operator_at($interrupted->{address});
+    # $text .= sprintf('%s', $x) can be a single op, where the .= was
+    return _pinpoint_function($message, $interrupted, $not_numeric) if !$operator || $interrupted->{is_sprintf};
     # The op may be gone, and another one be there now
     return if index($message, " at $operator->{file} line ") < 0;
 
     my @marks = $is_undefined ? _undefined_in($operator, $interrupted) : _not_numeric_in($operator, $interrupted, $not_numeric);
     return @marks ? drawing_of($operator->{file}, @marks) : undef;
+}
+
+sub _pinpoint_function ($message, $interrupted, $not_numeric) {
+    my $function = $function_at{ $interrupted->{address} } or return;
+    # As for an operator. The optimizer makes a multiconcat of a sprintf.
+    return if index($message, " at $function->{file} line ") < 0 || $interrupted->{op} !~ /\A(?:$function->{op}|multiconcat|substr_left)\z/;
+    # What the program itself says with these can look the same
+    return if $function->{op} =~ /\A(?:die|warn)\z/ && ($message !~ / in $function->{op} at / || $function->{operands}->@* < 2);
+    my @operands = defined $not_numeric
+        ? not_numeric_operands($function, $interrupted, $not_numeric, sub ($text) { _message_about($text) eq $not_numeric })
+        : undefined_operands($function, $interrupted);
+    return if !@operands;
+    return drawing_of($function->{file}, @operands);
 }
 
 sub _pinpoint_dereference ($message, $interrupted) {
@@ -176,6 +193,9 @@ sub _index_operators () {
         $operator_at{ $operator->{address} } = $operator;
         $operator_at{$_}                     = $operator for ($operator->{multiconcat} // [])->@*;
     }
+    for my $function (B::SourceMap->functions->@*) {
+        $function_at{$_} = $function for $function->{address}, ($function->{multiconcat} // [])->@*;
+    }
     my %chains;
     for my $dereference (B::SourceMap->dereferences->@*) {
         $dereference_at{ $dereference->{address} }                    = $dereference;
@@ -242,7 +262,8 @@ the one of Perl.
 =over 4
 
 =item * The warnings C<Use of uninitialized value> and C<isn't numeric>, for operators such as C<+>, C<==>, C<lt> and C<.>, and for
-strings with variables. Also when C<< use warnings FATAL => 'all' >> turns them into errors.
+strings with variables. Also for functions such as C<say>, C<join>, C<sprintf> and C<lc>, and for what is in front of a C<=~>.
+Also when C<< use warnings FATAL => 'all' >> turns them into errors.
 
 =item * Errors of a method call: C<Can't call method "name" on an undefined value>, C<on unblessed reference>, and
 C<Can't locate object method>.
@@ -263,8 +284,8 @@ This points into what comes after it in the program, and into the modules in the
 
 =over 4
 
-=item * Warnings of functions such as C<join> and C<sprintf>, and of matches, are left as they are. So are errors of a
-dereference inside of a string.
+=item * Warnings about the key in C<$count{ $user-E<gt>{plan} }>, about a string with nothing but a variable, and of functions such as
+C<sort>, C<split> and C<mkdir> are left as they are. So are errors of a dereference inside of a string.
 
 =item * An error that C<eval> catches is longer, too. A program that compares all of C<$@> with a text notices this.
 

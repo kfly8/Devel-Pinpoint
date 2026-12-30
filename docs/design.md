@@ -36,6 +36,18 @@ understand, there is no answer.
 What a tied variable returns is not known before its turn. So when there is one, and another argument is undefined, it is not
 certain which one the message is about, and there is no answer.
 
+## Functions with many operands
+
+A `join` or a `say` has its operands on the stack, too, but `@names` and `name_of($user)` can be any number of values there.
+`B::SourceMap` tells which operands are always a single value. So `Function.pm` counts from the last value back to the first list. The
+other way needs the place of the first value. Perl has noted it as a mark, but the call of the handler has overwritten this. At the start
+of a statement it is known in another way: there the stack is as it was at the start of the block. `Pinpoint.xs` looks in the tree of
+ops whether anything of the statement can be on the stack in front of the function.
+
+What is left between them belongs to the lists. With a single one, `@names contains undef`. With two, there is no answer.
+
+Perl does not tell which operand is not a number. A `%s` can have the same text as a `%d`, so there has to be only one like this.
+
 ## One op for many subscripts
 
 Perl makes a single `multideref` of `$x->{a}[0]{b}`. When it fails, it does not tell where. But all steps before the one that
