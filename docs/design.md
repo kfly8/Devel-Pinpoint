@@ -76,6 +76,7 @@ An address can be used again after its op is gone. So the name of the op, and th
 ## What must not happen
 
 - A wrong place. All that is not certain gives no answer.
-- A lost message. Whatever fails in the handler, the message of perl comes out.
-- A changed program. `$@`, `$!` and `$1` are as before a warning, and `$SIG{__DIE__}` is not called by the work for it. Only errors
+- A lost message. Whatever fails in the handler, the message of perl comes out. Its text always stays as it is, also when a value is
+  marked: perldiag explains each of these messages, to people and to AI.
+- A changed program. `$@`, `$!`, `$.` and `$1` are as before a warning, and `$SIG{__DIE__}` is not called by the work for it. Only errors
   of perl itself get longer; objects, and what the program dies with, stay the same.
