@@ -6,18 +6,15 @@ Devel::Pinpoint - Point at the value that a warning or an error is about
 # SYNOPSIS
 
 ```perl
-# app.pl
+% cat app.pl
 use v5.38;
 
 my $user = { name => 'Kay' };
 say "Hello $user->{name}, your plan is $user->{plan}.";
 
-# perl app.pl
-Use of uninitialized value in concatenation (.) or string at app.pl line 5.
-
-# perl -MDevel::Pinpoint app.pl
-Use of uninitialized value in concatenation (.) or string at app.pl line 5.
-  5 | say "Hello $user->{name}, your plan is $user->{plan}.";
+% perl -MDevel::Pinpoint app.pl
+Use of uninitialized value in concatenation (.) or string at app.pl line 4.
+  4 | say "Hello $user->{name}, your plan is $user->{plan}.";
     |                                        ^^^^^^^^^^^^^ undef
 ```
 

@@ -11,11 +11,8 @@ use lib 't/lib';
 use Program;
 
 my $documentation = read_file('lib/Devel/Pinpoint.pm') =~ s/^    //gmr;
-my ($program, $before, $after) = $documentation =~ /^(# app\.pl\n.*?)\n# perl app\.pl\n(.*?)\n# perl -MDevel::Pinpoint app\.pl\n(.*?)\n=/ms;
-for ([ $before, '-w' ], [ $after, '-MDevel::Pinpoint' ]) {
-    my ($printed, $option) = @$_;
-    is warnings_of($program, $option), $printed =~ s/app\.pl/program.pl/r . "Hello Kay, your plan is .\n", "the synopsis with $option";
-}
+my ($program, $printed) = $documentation =~ /^% cat app\.pl\n(.*?)\n% perl -MDevel::Pinpoint app\.pl\n(.*?)\n=/ms;
+is warnings_of($program), $printed =~ s/app\.pl/program.pl/r . "Hello Kay, your plan is .\n", 'the synopsis';
 is scalar(() = warnings_of(read_file('eg/order.pl')) =~ /^ +\| +\^+ /gm), 3, 'the example';
 
 # Each example of a message runs as a program of its own, with its code on the line that it tells
