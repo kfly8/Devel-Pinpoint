@@ -5,177 +5,178 @@ Devel::Pinpoint - Point at the value that a warning or an error is about
 
 # SYNOPSIS
 
-```perl
-% cat app.pl
-use v5.38;
+    % cat app.pl
+    use v5.38;
 
-my $user = { name => 'Kay' };
-say "Hello $user->{name}, your plan is $user->{plan}.";
+    my $user = { name => 'Kay' };
+    say "Hello $user->{name}, your plan is $user->{plan}.";
 
-% perl -MDevel::Pinpoint app.pl
-Use of uninitialized value in concatenation (.) or string at app.pl line 4.
-  4 | say "Hello $user->{name}, your plan is $user->{plan}.";
-    |                                        ^^^^^^^^^^^^^ undef
-```
+    % perl -MDevel::Pinpoint app.pl
+    Use of uninitialized value in concatenation (.) or string at app.pl line 4.
+      4 | say "Hello $user->{name}, your plan is $user->{plan}.";
+        |                                        ^^^^^^^^^^^^^ undef
 
 # DESCRIPTION
 
-A warning or an error of Perl has a line, but often does not tell which value of it was wrong. Devel::Pinpoint shows this line,
-and points at the value.
+Perl tells you the line of a warning or an error, but often not which value in it is wrong. Devel::Pinpoint shows the line, and points at
+the value.
 
-The program itself stays the same, and runs as fast as before. When the place is not certain, the message is
-the one of Perl.
+The message of Perl stays as it is, so you can look it up in [perldiag](https://metacpan.org/pod/perldiag).
 
-## Modules and tests
+# MESSAGES
 
-```
-perl -Ilib -MDevel::Pinpoint app.pl
-PERL5OPT=-MDevel::Pinpoint prove -l
-```
+## Undefined values
 
-This points into the program, and into the modules in `lib`, in `t/lib`, and in the directories of `-I`. Installed modules are left
-out.
+In operators, in strings, in functions such as `join`, `say` and `sprintf`, and in front of `=~`:
 
-`use Devel::Pinpoint;` does the same in a program, for all that comes after it.
+    Use of uninitialized value in addition (+) at app.pl line 10.
+      10 | my $total = $order->{price} + $order->{shipping};
+         |                               ^^^^^^^^^^^^^^^^^^ undef
 
-## What it explains
+    Use of uninitialized value in concatenation (.) or string at app.pl line 11.
+      11 | my $hello = "Hello $user->{name} of $user->{city}";
+         |                                     ^^^^^^^^^^^^^ undef
 
-These are the messages, each with an example. Their text is the one of Perl, so [perldiag](https://metacpan.org/pod/perldiag) has more about each.
+    Use of uninitialized value in join or string at app.pl line 12.
+      12 | my $address = join ', ', $user->{name}, $user->{city};
+         |                                         ^^^^^^^^^^^^^ undef
 
-### An undefined value
+    Use of uninitialized value in pattern match (m//) at app.pl line 13.
+      13 | my $is_near = $user->{city} =~ /^Kyoto/;
+         |               ^^^^^^^^^^^^^ undef
 
-For operators such as `+`, `==`, `lt` and `.`, for strings with variables, for functions such as `say`, `join`, `sprintf` and
-`lc`, and for what is in front of a `=~`:
+## Values that are not numbers
 
-```perl
-Use of uninitialized value in addition (+) at app.pl line 10.
-  10 | my $total = $order->{price} + $order->{shipping};
-     |                               ^^^^^^^^^^^^^^^^^^ undef
-Use of uninitialized value in concatenation (.) or string at app.pl line 11.
-  11 | my $hello = "Hello $user->{name} of $user->{city}";
-     |                                     ^^^^^^^^^^^^^ undef
-Use of uninitialized value in join or string at app.pl line 12.
-  12 | my $address = join ', ', $user->{name}, $user->{city};
-     |                                         ^^^^^^^^^^^^^ undef
-Use of uninitialized value in pattern match (m//) at app.pl line 13.
-  13 | my $is_near = $user->{city} =~ /^Kyoto/;
-     |               ^^^^^^^^^^^^^ undef
-```
+    Argument "3 pieces" isn't numeric in multiplication (*) at app.pl line 14.
+      14 | my $sum = $order->{price} * $order->{count};
+         |                             ^^^^^^^^^^^^^^^ "3 pieces"
 
-### A value that is not a number
+    Argument "3 pieces" isn't numeric in sprintf at app.pl line 15.
+      15 | my $number = sprintf '%05d', $order->{count};
+         |                              ^^^^^^^^^^^^^^^ "3 pieces"
 
-```perl
-Argument "3 pieces" isn't numeric in multiplication (*) at app.pl line 14.
-  14 | my $sum = $order->{price} * $order->{count};
-     |                             ^^^^^^^^^^^^^^^ "3 pieces"
-Argument "3 pieces" isn't numeric in sprintf at app.pl line 15.
-  15 | my $number = sprintf '%05d', $order->{count};
-     |                              ^^^^^^^^^^^^^^^ "3 pieces"
-```
+## Method calls
 
-### A method call
+    Can't call method "name" on an undefined value at app.pl line 16.
+      16 | $order->{customer}->name;
+         | ^^^^^^^^^^^^^^^^^^ undef
 
-```perl
-Can't call method "name" on an undefined value at app.pl line 16.
-  16 | $order->{customer}->name;
-     | ^^^^^^^^^^^^^^^^^^ undef
-Can't call method "first" on unblessed reference at app.pl line 17.
-  17 | $order->{items}->first;
-     | ^^^^^^^^^^^^^^^ ARRAY reference
-Can't call method "send" without a package or object reference at app.pl line 18.
-  18 | $user->{email}->send;
-     | ^^^^^^^^^^^^^^ ""
-Can't locate object method "year" via package "Shop::Date" at app.pl line 19.
-  19 | $order->{date}->year;
-     | ^^^^^^^^^^^^^^ Shop::Date object
-```
+    Can't call method "first" on unblessed reference at app.pl line 17.
+      17 | $order->{items}->first;
+         | ^^^^^^^^^^^^^^^ ARRAY reference
 
-### A dereference
+    Can't call method "send" without a package or object reference at app.pl line 18.
+      18 | $user->{email}->send;
+         | ^^^^^^^^^^^^^^ ""
 
-In `$order->{items}[0]{price}`, the part is marked that is not what it should be. The same goes for the other
-kinds, as in `Not an ARRAY reference` and `Not a CODE reference`:
+    Can't locate object method "year" via package "Shop::Date" at app.pl line 19.
+      19 | $order->{date}->year;
+         | ^^^^^^^^^^^^^^ Shop::Date object
 
-```perl
-Can't use an undefined value as an ARRAY reference at app.pl line 20.
-  20 | my @notes = @{ $order->{notes} };
-     |                ^^^^^^^^^^^^^^^ undef
-Not a HASH reference at app.pl line 21.
-  21 | my $first = $order->{items}{first};
-     |             ^^^^^^^^^^^^^^^ ARRAY reference
-Can't use string ("Kay") as a HASH ref while "strict refs" in use at app.pl line 22.
-  22 | my $family = $user->{name}{family};
-     |              ^^^^^^^^^^^^^ "Kay"
-Can't use an undefined value as a subroutine reference at app.pl line 23.
-  23 | $order->{on_change}->();
-     | ^^^^^^^^^^^^^^^^^^^ undef
-```
+## Dereferences
 
-### A number that cannot be used
+In a chain such as `$order->{items}[0]{price}`, the mark ends where the chain breaks:
 
-Also `Illegal octal digit` and `Illegal binary digit`, `Integer overflow in hexadecimal number`,
-`Hexadecimal number > 0xffffffff non-portable`, `Non-finite repeat count does nothing`, and `Cannot chr Inf`:
+    Can't use an undefined value as an ARRAY reference at app.pl line 20.
+      20 | my @notes = @{ $order->{notes} };
+         |                ^^^^^^^^^^^^^^^ undef
 
-```perl
-Illegal division by zero at app.pl line 24.
-  24 | my $each = $order->{price} / $order->{people};
-     |                              ^^^^^^^^^^^^^^^^ 0
-Illegal modulus zero at app.pl line 25.
-  25 | my $rest = $order->{price} % $order->{people};
-     |                              ^^^^^^^^^^^^^^^^ 0
-Can't take sqrt of -4 at app.pl line 26.
-  26 | my $side = sqrt $order->{change};
-     |                 ^^^^^^^^^^^^^^^^ -4
-Can't take log of 0 at app.pl line 27.
-  27 | my $scale = log $order->{people};
-     |                 ^^^^^^^^^^^^^^^^ 0
-Invalid negative number (-4) in chr at app.pl line 28.
-  28 | my $letter = chr $order->{change};
-     |                  ^^^^^^^^^^^^^^^^ -4
-Illegal hexadecimal digit '#' ignored at app.pl line 29.
-  29 | my $color = hex $user->{color};
-     |                 ^^^^^^^^^^^^^^ "#ff0000"
-Negative repeat count does nothing at app.pl line 30.
-  30 | my $space = ' ' x ($width - length $user->{name});
-     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ -1
-```
+    Not a HASH reference at app.pl line 21.
+      21 | my $first = $order->{items}{first};
+         |             ^^^^^^^^^^^^^^^ ARRAY reference
 
-### A text or a format that does not fit
+    Can't use string ("Kay") as a HASH ref while "strict refs" in use at app.pl line 22.
+      22 | my $family = $user->{name}{family};
+         |              ^^^^^^^^^^^^^ "Kay"
 
-Also `Wide character` in `print`, `printf`, `hex` and `oct`, and the same problems of the format of a `printf`:
+    Can't use an undefined value as a subroutine reference at app.pl line 23.
+      23 | $order->{on_change}->();
+         | ^^^^^^^^^^^^^^^^^^^ undef
 
-```perl
-Wide character in say at app.pl line 31.
-  31 | say $user->{title};
-     |     ^^^^^^^^^^^^^^ has U+4F1A
-substr outside of string at app.pl line 32.
-  32 | my $end = substr $user->{name}, $start;
-     |                  ^^^^^^^^^^^^^ 3 characters
-     |                                 ^^^^^^ 5
-Missing argument in sprintf at app.pl line 33.
-  33 | my $row = sprintf '%s: %s', $user->{name};
-     |                   ^^^^^^^^ needs 2 values, gets 1
-Redundant argument in sprintf at app.pl line 34.
-  34 | my $cell = sprintf '%s', $user->{name}, $order->{price};
-     |                                         ^^^^^^^^^^^^^^^ not used
-```
+The same goes for `Not an ARRAY reference`, `Not a CODE reference` and `Not a SCALAR reference`.
 
-All of them are also explained when `use warnings FATAL => 'all'` turns a warning into an error.
+## Numbers
+
+    Illegal division by zero at app.pl line 24.
+      24 | my $each = $order->{price} / $order->{people};
+         |                              ^^^^^^^^^^^^^^^^ 0
+
+    Illegal modulus zero at app.pl line 25.
+      25 | my $rest = $order->{price} % $order->{people};
+         |                              ^^^^^^^^^^^^^^^^ 0
+
+    Can't take sqrt of -4 at app.pl line 26.
+      26 | my $side = sqrt $order->{change};
+         |                 ^^^^^^^^^^^^^^^^ -4
+
+    Can't take log of 0 at app.pl line 27.
+      27 | my $scale = log $order->{people};
+         |                 ^^^^^^^^^^^^^^^^ 0
+
+    Invalid negative number (-4) in chr at app.pl line 28.
+      28 | my $letter = chr $order->{change};
+         |                  ^^^^^^^^^^^^^^^^ -4
+
+    Illegal hexadecimal digit '#' ignored at app.pl line 29.
+      29 | my $color = hex $user->{color};
+         |                 ^^^^^^^^^^^^^^ "#ff0000"
+
+    Negative repeat count does nothing at app.pl line 30.
+      30 | my $space = ' ' x ($width - length $user->{name});
+         |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ -1
+
+The same goes for `Illegal octal digit`, `Illegal binary digit`, `Integer overflow in hexadecimal number`,
+`Hexadecimal number > 0xffffffff non-portable`, `Non-finite repeat count does nothing` and `Cannot chr Inf`.
+
+## Texts and formats
+
+    Wide character in say at app.pl line 31.
+      31 | say $user->{title};
+         |     ^^^^^^^^^^^^^^ has U+4F1A
+
+    substr outside of string at app.pl line 32.
+      32 | my $end = substr $user->{name}, $start;
+         |                  ^^^^^^^^^^^^^ 3 characters
+         |                                 ^^^^^^ 5
+
+    Missing argument in sprintf at app.pl line 33.
+      33 | my $row = sprintf '%s: %s', $user->{name};
+         |                   ^^^^^^^^ needs 2 values, gets 1
+
+    Redundant argument in sprintf at app.pl line 34.
+      34 | my $cell = sprintf '%s', $user->{name}, $order->{price};
+         |                                         ^^^^^^^^^^^^^^^ not used
+
+The same goes for `Wide character in print`, `Wide character in hex` and `Missing argument in printf`.
+
+# MODULES AND TESTS
+
+    % perl -Ilib -MDevel::Pinpoint app.pl
+    % PERL5OPT=-MDevel::Pinpoint prove -l
+
+Devel::Pinpoint points into the program, and into the modules in `lib`, in `t/lib`, and in the directories of `-I`. It leaves out
+installed modules, and directories that `use lib` adds later. It also leaves out `-I.`, as this could be your whole home directory.
+
+In a program, `use Devel::Pinpoint;` does the same for all that comes after it.
 
 # LIMITATIONS
 
-- Warnings about the key in `$count{ $user->{plan} }`, about a string with nothing but a variable, and of functions such as
-`sort`, `split` and `mkdir` are left as they are. So are errors of a dereference inside of a string.
-- An error that `eval` catches is longer, too. A program that compares all of `$@` with a text notices this.
-- A handler in `$SIG{__DIE__}` from before this module is called with the longer error, and has one more `caller` then.
-- A program that sets `$SIG{__WARN__}` or `$SIG{__DIE__}` itself replaces the one of this module, and gets the message
-of Perl.
-- Modules in other directories are left out when `use lib` adds them after this module is loaded, as with `-M`. So are those of
-`-I.` and of any other directory that the current one is in.
-- Messages from a `BEGIN` block, from a string `eval`, and from other threads than the first one are not explained.
+These messages have no mark:
+
+- about the key of a hash, as in `$count{ $user->{plan} }`, and about a string with only a variable, as in `"$plan"`
+- from functions such as `sort`, `split` and `mkdir`
+- from a dereference in a string, from a `BEGIN` block, from a string `eval`, and from a thread
+
+A program can notice the mark:
+
+- `$@` contains it, so a test that compares all of `$@` fails.
+- A `$SIG{__DIE__}` that was set before gets it, too, and has one more `caller`.
+- A `$SIG{__WARN__}` or `$SIG{__DIE__}` that the program sets later replaces the one of this module, and there are no marks.
 
 # SEE ALSO
 
-[B::SourceMap](https://metacpan.org/pod/B%3A%3ASourceMap) knows where an operator is in the source. `docs/design.md` explains how this module uses it.
+- [perldiag](https://metacpan.org/pod/perldiag) explains the messages of Perl.
+- [B::SourceMap](https://metacpan.org/pod/B%3A%3ASourceMap) tells where an operator is in the source. This module is built on it, as described in `docs/design.md`.
 
 # LICENSE
 

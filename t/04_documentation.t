@@ -24,7 +24,7 @@ my $order = { price => 1200, count => '3 pieces', people => 0, change => -4, ite
 my ($width, $start) = (2, 5);
 open STDOUT, '>', '/dev/null';
 END
-my @messages = map { s/\n+\z/\n/r } grep { / at app\.pl line \d+\.\n/ } split /^(?=\S)/m, $documentation =~ s/.*^=head2 What it explains//msr;
+my @messages = map { s/\n+\z/\n/r } grep { / at app\.pl line \d+\.\n/ } split /^(?=\S)/m, $documentation =~ s/.*^=head1 MESSAGES//msr;
 for my $message (@messages) {
     my ($line, $code) = $message =~ /^ +(\d+) \| (.*)/m;
     my $printed = warnings_of($SETUP . "\n" x ($line - 1) . "$code\n") =~ s/^It has failed.*\n//gmr;

@@ -254,6 +254,8 @@ __END__
 
 Devel::Pinpoint - Point at the value that a warning or an error is about
 
+=for highlighter language=text
+
 =head1 SYNOPSIS
 
     % cat app.pl
@@ -269,157 +271,182 @@ Devel::Pinpoint - Point at the value that a warning or an error is about
 
 =head1 DESCRIPTION
 
-A warning or an error of Perl has a line, but often does not tell which value of it was wrong. Devel::Pinpoint shows this line,
-and points at the value.
+Perl tells you the line of a warning or an error, but often not which value in it is wrong. Devel::Pinpoint shows the line, and points at
+the value.
 
-The program itself stays the same, and runs as fast as before. When the place is not certain, the message is
-the one of Perl.
+The message of Perl stays as it is, so you can look it up in L<perldiag>.
 
-=head2 Modules and tests
+=head1 MESSAGES
 
-    perl -Ilib -MDevel::Pinpoint app.pl
-    PERL5OPT=-MDevel::Pinpoint prove -l
+=head2 Undefined values
 
-This points into the program, and into the modules in F<lib>, in F<t/lib>, and in the directories of C<-I>. Installed modules are left
-out.
-
-C<use Devel::Pinpoint;> does the same in a program, for all that comes after it.
-
-=head2 What it explains
-
-These are the messages, each with an example. Their text is the one of Perl, so L<perldiag> has more about each.
-
-=head3 An undefined value
-
-For operators such as C<+>, C<==>, C<lt> and C<.>, for strings with variables, for functions such as C<say>, C<join>, C<sprintf> and
-C<lc>, and for what is in front of a C<=~>:
+In operators, in strings, in functions such as C<join>, C<say> and C<sprintf>, and in front of C<=~>:
 
     Use of uninitialized value in addition (+) at app.pl line 10.
       10 | my $total = $order->{price} + $order->{shipping};
          |                               ^^^^^^^^^^^^^^^^^^ undef
+
     Use of uninitialized value in concatenation (.) or string at app.pl line 11.
       11 | my $hello = "Hello $user->{name} of $user->{city}";
          |                                     ^^^^^^^^^^^^^ undef
+
     Use of uninitialized value in join or string at app.pl line 12.
       12 | my $address = join ', ', $user->{name}, $user->{city};
          |                                         ^^^^^^^^^^^^^ undef
+
     Use of uninitialized value in pattern match (m//) at app.pl line 13.
       13 | my $is_near = $user->{city} =~ /^Kyoto/;
          |               ^^^^^^^^^^^^^ undef
 
-=head3 A value that is not a number
+=head2 Values that are not numbers
 
     Argument "3 pieces" isn't numeric in multiplication (*) at app.pl line 14.
       14 | my $sum = $order->{price} * $order->{count};
          |                             ^^^^^^^^^^^^^^^ "3 pieces"
+
     Argument "3 pieces" isn't numeric in sprintf at app.pl line 15.
       15 | my $number = sprintf '%05d', $order->{count};
          |                              ^^^^^^^^^^^^^^^ "3 pieces"
 
-=head3 A method call
+=head2 Method calls
 
     Can't call method "name" on an undefined value at app.pl line 16.
       16 | $order->{customer}->name;
          | ^^^^^^^^^^^^^^^^^^ undef
+
     Can't call method "first" on unblessed reference at app.pl line 17.
       17 | $order->{items}->first;
          | ^^^^^^^^^^^^^^^ ARRAY reference
+
     Can't call method "send" without a package or object reference at app.pl line 18.
       18 | $user->{email}->send;
          | ^^^^^^^^^^^^^^ ""
+
     Can't locate object method "year" via package "Shop::Date" at app.pl line 19.
       19 | $order->{date}->year;
          | ^^^^^^^^^^^^^^ Shop::Date object
 
-=head3 A dereference
+=head2 Dereferences
 
-In C<< $order->{items}[0]{price} >>, the part is marked that is not what it should be. The same goes for the other
-kinds, as in C<Not an ARRAY reference> and C<Not a CODE reference>:
+In a chain such as C<< $order->{items}[0]{price} >>, the mark ends where the chain breaks:
 
     Can't use an undefined value as an ARRAY reference at app.pl line 20.
       20 | my @notes = @{ $order->{notes} };
          |                ^^^^^^^^^^^^^^^ undef
+
     Not a HASH reference at app.pl line 21.
       21 | my $first = $order->{items}{first};
          |             ^^^^^^^^^^^^^^^ ARRAY reference
+
     Can't use string ("Kay") as a HASH ref while "strict refs" in use at app.pl line 22.
       22 | my $family = $user->{name}{family};
          |              ^^^^^^^^^^^^^ "Kay"
+
     Can't use an undefined value as a subroutine reference at app.pl line 23.
       23 | $order->{on_change}->();
          | ^^^^^^^^^^^^^^^^^^^ undef
 
-=head3 A number that cannot be used
+The same goes for C<Not an ARRAY reference>, C<Not a CODE reference> and C<Not a SCALAR reference>.
 
-Also C<Illegal octal digit> and C<Illegal binary digit>, C<Integer overflow in hexadecimal number>,
-C<< Hexadecimal number > 0xffffffff non-portable >>, C<Non-finite repeat count does nothing>, and C<Cannot chr Inf>:
+=head2 Numbers
 
     Illegal division by zero at app.pl line 24.
       24 | my $each = $order->{price} / $order->{people};
          |                              ^^^^^^^^^^^^^^^^ 0
+
     Illegal modulus zero at app.pl line 25.
       25 | my $rest = $order->{price} % $order->{people};
          |                              ^^^^^^^^^^^^^^^^ 0
+
     Can't take sqrt of -4 at app.pl line 26.
       26 | my $side = sqrt $order->{change};
          |                 ^^^^^^^^^^^^^^^^ -4
+
     Can't take log of 0 at app.pl line 27.
       27 | my $scale = log $order->{people};
          |                 ^^^^^^^^^^^^^^^^ 0
+
     Invalid negative number (-4) in chr at app.pl line 28.
       28 | my $letter = chr $order->{change};
          |                  ^^^^^^^^^^^^^^^^ -4
+
     Illegal hexadecimal digit '#' ignored at app.pl line 29.
       29 | my $color = hex $user->{color};
          |                 ^^^^^^^^^^^^^^ "#ff0000"
+
     Negative repeat count does nothing at app.pl line 30.
       30 | my $space = ' ' x ($width - length $user->{name});
          |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ -1
 
-=head3 A text or a format that does not fit
+The same goes for C<Illegal octal digit>, C<Illegal binary digit>, C<Integer overflow in hexadecimal number>,
+C<< Hexadecimal number > 0xffffffff non-portable >>, C<Non-finite repeat count does nothing> and C<Cannot chr Inf>.
 
-Also C<Wide character> in C<print>, C<printf>, C<hex> and C<oct>, and the same problems of the format of a C<printf>:
+=head2 Texts and formats
 
     Wide character in say at app.pl line 31.
       31 | say $user->{title};
          |     ^^^^^^^^^^^^^^ has U+4F1A
+
     substr outside of string at app.pl line 32.
       32 | my $end = substr $user->{name}, $start;
          |                  ^^^^^^^^^^^^^ 3 characters
          |                                 ^^^^^^ 5
+
     Missing argument in sprintf at app.pl line 33.
       33 | my $row = sprintf '%s: %s', $user->{name};
          |                   ^^^^^^^^ needs 2 values, gets 1
+
     Redundant argument in sprintf at app.pl line 34.
       34 | my $cell = sprintf '%s', $user->{name}, $order->{price};
          |                                         ^^^^^^^^^^^^^^^ not used
 
-All of them are also explained when C<< use warnings FATAL => 'all' >> turns a warning into an error.
+The same goes for C<Wide character in print>, C<Wide character in hex> and C<Missing argument in printf>.
+
+=head1 MODULES AND TESTS
+
+    % perl -Ilib -MDevel::Pinpoint app.pl
+    % PERL5OPT=-MDevel::Pinpoint prove -l
+
+Devel::Pinpoint points into the program, and into the modules in F<lib>, in F<t/lib>, and in the directories of C<-I>. It leaves out
+installed modules, and directories that C<use lib> adds later. It also leaves out C<-I.>, as this could be your whole home directory.
+
+In a program, C<use Devel::Pinpoint;> does the same for all that comes after it.
 
 =head1 LIMITATIONS
 
+These messages have no mark:
+
 =over 4
 
-=item * Warnings about the key in C<$count{ $user-E<gt>{plan} }>, about a string with nothing but a variable, and of functions such as
-C<sort>, C<split> and C<mkdir> are left as they are. So are errors of a dereference inside of a string.
+=item * about the key of a hash, as in C<< $count{ $user->{plan} } >>, and about a string with only a variable, as in C<"$plan">
 
-=item * An error that C<eval> catches is longer, too. A program that compares all of C<$@> with a text notices this.
+=item * from functions such as C<sort>, C<split> and C<mkdir>
 
-=item * A handler in C<$SIG{__DIE__}> from before this module is called with the longer error, and has one more C<caller> then.
+=item * from a dereference in a string, from a C<BEGIN> block, from a string C<eval>, and from a thread
 
-=item * A program that sets C<$SIG{__WARN__}> or C<$SIG{__DIE__}> itself replaces the one of this module, and gets the message
-of Perl.
+=back
 
-=item * Modules in other directories are left out when C<use lib> adds them after this module is loaded, as with C<-M>. So are those of
-C<-I.> and of any other directory that the current one is in.
+A program can notice the mark:
 
-=item * Messages from a C<BEGIN> block, from a string C<eval>, and from other threads than the first one are not explained.
+=over 4
+
+=item * C<$@> contains it, so a test that compares all of C<$@> fails.
+
+=item * A C<$SIG{__DIE__}> that was set before gets it, too, and has one more C<caller>.
+
+=item * A C<$SIG{__WARN__}> or C<$SIG{__DIE__}> that the program sets later replaces the one of this module, and there are no marks.
 
 =back
 
 =head1 SEE ALSO
 
-L<B::SourceMap> knows where an operator is in the source. F<docs/design.md> explains how this module uses it.
+=over 4
+
+=item * L<perldiag> explains the messages of Perl.
+
+=item * L<B::SourceMap> tells where an operator is in the source. This module is built on it, as described in F<docs/design.md>.
+
+=back
 
 =head1 LICENSE
 
