@@ -5,6 +5,8 @@ use warnings FATAL => 'all';    # all that is not expected gives no answer
 our $VERSION = "v0.0.1";
 
 use B::SourceMap;
+use Config;
+use Cwd ();
 use File::Find ();
 use PerlIO ();
 use Symbol ();
@@ -20,18 +22,20 @@ XSLoader::load(__PACKAGE__, $VERSION);
 
 my $NOT_NUMERIC = qr/\AArgument (".*") isn't numeric/s;
 
-my @paths;          # the files to point into
+my @paths;    # the files to point into
+my %is_known;
 my %operator_at;    # by the address of the op
 my %function_at;
 my %dereference_at;
 my %chain_from;    # the dereferences in $x->{a}[0]{b}, by the address of the innermost op and their level
 
-sub import ($class, @directories) {
+sub import ($class, @options) {
+    die "Devel::Pinpoint has no options. A directory with modules is given to perl, as in -Ilib\n" if @options;
     my $is_first = !@paths;
-    unshift @directories, 'lib' if $is_first && -d 'lib';
-    push @paths, $is_first ? $0 : (), _modules_in(@directories);
+    my @found    = grep { !$is_known{$_}++ } _modules();
+    push @paths, $is_first ? $0 : (), @found;
     if (!$is_first) {
-        _index_operators() if @directories;
+        _index_operators() if @found;
         return;
     }
     B::SourceMap->start(@paths);
@@ -67,13 +71,22 @@ sub _handler_in ($handler) {
     return $handler =~ /\A(?:DEFAULT|IGNORE)\z/ ? undef : \&{ Symbol::qualify($handler, 'main') };
 }
 
-sub _modules_in (@directories) {
+# In lib and t/lib, and in the directories of -I. Those of prove are in PERL5LIB, so all of @INC is searched.
+sub _modules () {
+    my %is_of_perl  = map { $_ => 1 } grep { defined } @Config{ map { ("${_}libexp", "${_}archexp") } qw(site vendor) }, @Config{ qw(privlibexp archlibexp) };
+    my $current     = _with_slash(Cwd::getcwd());
+    my @directories = grep { -d } 'lib', 't/lib', grep { !ref && !$is_of_perl{$_} } @INC;
+    # All that is below the current directory could be a whole home directory
+    @directories = grep { index($current, _with_slash(Cwd::abs_path($_))) != 0 } @directories;
+
     my @found;
-    # A program can start others with the same options, where these directories do not exist or cannot be read
-    no warnings 'File::Find';
+    no warnings 'File::Find';    # of a directory that cannot be read
     File::Find::find({ no_chdir => 1, follow_fast => 1, follow_skip => 2, wanted => sub { push @found, $_ if /\.pm\z/ } }, @directories) if @directories;
-    return @found;
+    # Left out is where cpanm and carton install modules. Perl loads ./plugins/Shop.pm as plugins/Shop.pm.
+    return grep { !m{(?:\A|/)lib/perl5/} } map { s{\A\./+}{}r } @found;
 }
+
+sub _with_slash ($path) { return ($path // '') =~ s{/*\z}{/}r }
 
 # Nothing may go wrong here: the program has to go on, and the message has to come out.
 # This has to be called in a statement of its own. So has _interrupted, and before any match, as it reads $1.
@@ -240,37 +253,37 @@ Devel::Pinpoint - Point at the value that a warning or an error is about
 
 =head1 SYNOPSIS
 
-    # Point into app.pl, and into the modules in lib
-    perl -Ilib -MDevel::Pinpoint app.pl
+    # app.pl
+    use v5.38;
 
-    # While testing
-    PERL5OPT=-MDevel::Pinpoint prove -l
+    my $user = { name => 'Kay' };
+    say "Hello $user->{name}, your plan is $user->{plan}.";
 
-    # Also into the modules in other directories
-    perl -Ilib -It/lib -MDevel::Pinpoint=t/lib app.pl
+    # perl app.pl
+    Use of uninitialized value in concatenation (.) or string at app.pl line 5.
+
+    # perl -MDevel::Pinpoint app.pl
+    Use of uninitialized value in concatenation (.) or string at app.pl line 5.
+      5 | say "Hello $user->{name}, your plan is $user->{plan}.";
+        |                                        ^^^^^^^^^^^^^ undef
 
 =head1 DESCRIPTION
 
-A message of Perl has a line, but often does not tell which value of it was wrong:
-
-    Use of uninitialized value in concatenation (.) or string at eg/order.pl line 7.
-    Argument "3 pieces" isn't numeric in multiplication (*) at eg/order.pl line 8.
-    Can't call method "city" on an undefined value at eg/order.pl line 9.
-
-With Devel::Pinpoint, the same messages point at the value:
-
-    Use of uninitialized value in concatenation (.) or string at eg/order.pl line 7.
-      7 | say "Hello $user->{name}, your plan is $user->{plan}.";
-        |                                        ^^^^^^^^^^^^^ undef
-    Argument "3 pieces" isn't numeric in multiplication (*) at eg/order.pl line 8.
-      8 | my $total = $order->{price} * $order->{count};
-        |                               ^^^^^^^^^^^^^^^ "3 pieces"
-    Can't call method "city" on an undefined value at eg/order.pl line 9.
-      9 | say 'Ship to ', $user->{address}->city;
-        |                 ^^^^^^^^^^^^^^^^ undef
+A warning or an error of Perl has a line, but often does not tell which value of it was wrong. Devel::Pinpoint shows this line,
+and points at the value.
 
 The program itself stays the same, and runs as fast as before. When the place is not certain, the message is
 the one of Perl.
+
+=head2 Modules and tests
+
+    perl -Ilib -MDevel::Pinpoint app.pl
+    PERL5OPT=-MDevel::Pinpoint prove -l
+
+This points into the program, and into the modules in F<lib>, in F<t/lib>, and in the directories of C<-I>. Installed modules are left
+out.
+
+C<use Devel::Pinpoint;> does the same in a program, for all that comes after it.
 
 =head2 What it explains
 
@@ -383,14 +396,6 @@ Also C<Wide character> in C<print>, C<printf>, C<hex> and C<oct>, and the same p
 
 All of them are also explained when C<< use warnings FATAL => 'all' >> turns a warning into an error.
 
-=head2 In a program
-
-    use Devel::Pinpoint;
-    use Devel::Pinpoint 't/lib';
-
-This points into what comes after it in the program, and into the modules that are loaded later from F<lib> in the current
-directory, and from the directories that are named.
-
 =head1 LIMITATIONS
 
 =over 4
@@ -404,6 +409,8 @@ C<sort>, C<split> and C<mkdir> are left as they are. So are errors of a derefere
 
 =item * A program that sets C<$SIG{__WARN__}> or C<$SIG{__DIE__}> itself replaces the one of this module, and gets the message
 of Perl.
+
+=item * Modules in other directories are left out when only C<use lib> in the program names them, and so are those of C<-I.>
 
 =item * Messages from a C<BEGIN> block, from a string C<eval>, and from other threads than the first one are not explained.
 

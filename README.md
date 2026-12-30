@@ -5,43 +5,41 @@ Devel::Pinpoint - Point at the value that a warning or an error is about
 
 # SYNOPSIS
 
-```
-# Point into app.pl, and into the modules in lib
-perl -Ilib -MDevel::Pinpoint app.pl
+```perl
+# app.pl
+use v5.38;
 
-# While testing
-PERL5OPT=-MDevel::Pinpoint prove -l
+my $user = { name => 'Kay' };
+say "Hello $user->{name}, your plan is $user->{plan}.";
 
-# Also into the modules in other directories
-perl -Ilib -It/lib -MDevel::Pinpoint=t/lib app.pl
+# perl app.pl
+Use of uninitialized value in concatenation (.) or string at app.pl line 5.
+
+# perl -MDevel::Pinpoint app.pl
+Use of uninitialized value in concatenation (.) or string at app.pl line 5.
+  5 | say "Hello $user->{name}, your plan is $user->{plan}.";
+    |                                        ^^^^^^^^^^^^^ undef
 ```
 
 # DESCRIPTION
 
-A message of Perl has a line, but often does not tell which value of it was wrong:
-
-```
-Use of uninitialized value in concatenation (.) or string at eg/order.pl line 7.
-Argument "3 pieces" isn't numeric in multiplication (*) at eg/order.pl line 8.
-Can't call method "city" on an undefined value at eg/order.pl line 9.
-```
-
-With Devel::Pinpoint, the same messages point at the value:
-
-```perl
-Use of uninitialized value in concatenation (.) or string at eg/order.pl line 7.
-  7 | say "Hello $user->{name}, your plan is $user->{plan}.";
-    |                                        ^^^^^^^^^^^^^ undef
-Argument "3 pieces" isn't numeric in multiplication (*) at eg/order.pl line 8.
-  8 | my $total = $order->{price} * $order->{count};
-    |                               ^^^^^^^^^^^^^^^ "3 pieces"
-Can't call method "city" on an undefined value at eg/order.pl line 9.
-  9 | say 'Ship to ', $user->{address}->city;
-    |                 ^^^^^^^^^^^^^^^^ undef
-```
+A warning or an error of Perl has a line, but often does not tell which value of it was wrong. Devel::Pinpoint shows this line,
+and points at the value.
 
 The program itself stays the same, and runs as fast as before. When the place is not certain, the message is
 the one of Perl.
+
+## Modules and tests
+
+```
+perl -Ilib -MDevel::Pinpoint app.pl
+PERL5OPT=-MDevel::Pinpoint prove -l
+```
+
+This points into the program, and into the modules in `lib`, in `t/lib`, and in the directories of `-I`. Installed modules are left
+out.
+
+`use Devel::Pinpoint;` does the same in a program, for all that comes after it.
 
 ## What it explains
 
@@ -166,16 +164,6 @@ Redundant argument in sprintf at app.pl line 34.
 
 All of them are also explained when `use warnings FATAL => 'all'` turns a warning into an error.
 
-## In a program
-
-```perl
-use Devel::Pinpoint;
-use Devel::Pinpoint 't/lib';
-```
-
-This points into what comes after it in the program, and into the modules that are loaded later from `lib` in the current
-directory, and from the directories that are named.
-
 # LIMITATIONS
 
 - Warnings about the key in `$count{ $user->{plan} }`, about a string with nothing but a variable, and of functions such as
@@ -184,6 +172,7 @@ directory, and from the directories that are named.
 - A handler in `$SIG{__DIE__}` from before this module is called with the longer error, and has one more `caller` then.
 - A program that sets `$SIG{__WARN__}` or `$SIG{__DIE__}` itself replaces the one of this module, and gets the message
 of Perl.
+- Modules in other directories are left out when only `use lib` in the program names them, and so are those of `-I.`
 - Messages from a `BEGIN` block, from a string `eval`, and from other threads than the first one are not explained.
 
 # SEE ALSO
