@@ -45,16 +45,124 @@ the one of Perl.
 
 ## What it explains
 
-- The warnings `Use of uninitialized value` and `isn't numeric`, for operators such as `+`, `==`, `lt` and `.`, and for
-strings with variables. Also for functions such as `say`, `join`, `sprintf` and `lc`, and for what is in front of a `=~`.
-Also when `use warnings FATAL => 'all'` turns them into errors.
-- Errors of a method call: `Can't call method "name" on an undefined value`, `on unblessed reference`, and
-`Can't locate object method`.
-- Errors of a dereference: `Not a HASH reference`, `Can't use an undefined value as an ARRAY reference`, and
-`Can't use string ("...") as a HASH ref`. In `$order->{items}[0]{price}` it points at the part that is not what it should be.
-- Values that a function or an operator cannot use: `Illegal division by zero`, `Wide character in print`,
-`substr outside of string`, `Negative repeat count does nothing`, `Can't take sqrt of -5`, `Illegal hexadecimal digit`, and
-`Missing argument in sprintf` or `Redundant argument in sprintf`.
+These are the messages, each with an example. Their text is the one of Perl, so [perldiag](https://metacpan.org/pod/perldiag) has more about each.
+
+### An undefined value
+
+For operators such as `+`, `==`, `lt` and `.`, for strings with variables, for functions such as `say`, `join`, `sprintf` and
+`lc`, and for what is in front of a `=~`:
+
+```perl
+Use of uninitialized value in addition (+) at app.pl line 10.
+  10 | my $total = $order->{price} + $order->{shipping};
+     |                               ^^^^^^^^^^^^^^^^^^ undef
+Use of uninitialized value in concatenation (.) or string at app.pl line 11.
+  11 | my $hello = "Hello $user->{name} of $user->{city}";
+     |                                     ^^^^^^^^^^^^^ undef
+Use of uninitialized value in join or string at app.pl line 12.
+  12 | my $address = join ', ', $user->{name}, $user->{city};
+     |                                         ^^^^^^^^^^^^^ undef
+Use of uninitialized value in pattern match (m//) at app.pl line 13.
+  13 | my $is_near = $user->{city} =~ /^Kyoto/;
+     |               ^^^^^^^^^^^^^ undef
+```
+
+### A value that is not a number
+
+```perl
+Argument "3 pieces" isn't numeric in multiplication (*) at app.pl line 14.
+  14 | my $sum = $order->{price} * $order->{count};
+     |                             ^^^^^^^^^^^^^^^ "3 pieces"
+Argument "3 pieces" isn't numeric in sprintf at app.pl line 15.
+  15 | my $number = sprintf '%05d', $order->{count};
+     |                              ^^^^^^^^^^^^^^^ "3 pieces"
+```
+
+### A method call
+
+```perl
+Can't call method "name" on an undefined value at app.pl line 16.
+  16 | $order->{customer}->name;
+     | ^^^^^^^^^^^^^^^^^^ undef
+Can't call method "first" on unblessed reference at app.pl line 17.
+  17 | $order->{items}->first;
+     | ^^^^^^^^^^^^^^^ ARRAY reference
+Can't call method "send" without a package or object reference at app.pl line 18.
+  18 | $user->{email}->send;
+     | ^^^^^^^^^^^^^^ ""
+Can't locate object method "year" via package "Shop::Date" at app.pl line 19.
+  19 | $order->{date}->year;
+     | ^^^^^^^^^^^^^^ Shop::Date object
+```
+
+### A dereference
+
+In `$order->{items}[0]{price}`, the part is marked that is not what it should be:
+
+```perl
+Can't use an undefined value as an ARRAY reference at app.pl line 20.
+  20 | my @notes = @{ $order->{notes} };
+     |                ^^^^^^^^^^^^^^^ undef
+Not a HASH reference at app.pl line 21.
+  21 | my $first = $order->{items}{first};
+     |             ^^^^^^^^^^^^^^^ ARRAY reference
+Can't use string ("Kay") as a HASH ref while "strict refs" in use at app.pl line 22.
+  22 | my $family = $user->{name}{family};
+     |              ^^^^^^^^^^^^^ "Kay"
+Can't use an undefined value as a subroutine reference at app.pl line 23.
+  23 | $order->{on_change}->();
+     | ^^^^^^^^^^^^^^^^^^^ undef
+```
+
+### A number that cannot be used
+
+Also a digit that `oct` does not know, and a number that is too large for `hex` or `oct`:
+
+```perl
+Illegal division by zero at app.pl line 24.
+  24 | my $each = $order->{price} / $order->{people};
+     |                              ^^^^^^^^^^^^^^^^ 0
+Illegal modulus zero at app.pl line 25.
+  25 | my $rest = $order->{price} % $order->{people};
+     |                              ^^^^^^^^^^^^^^^^ 0
+Can't take sqrt of -4 at app.pl line 26.
+  26 | my $side = sqrt $order->{change};
+     |                 ^^^^^^^^^^^^^^^^ -4
+Can't take log of 0 at app.pl line 27.
+  27 | my $scale = log $order->{people};
+     |                 ^^^^^^^^^^^^^^^^ 0
+Invalid negative number (-4) in chr at app.pl line 28.
+  28 | my $letter = chr $order->{change};
+     |                  ^^^^^^^^^^^^^^^^ -4
+Illegal hexadecimal digit '#' ignored at app.pl line 29.
+  29 | my $color = hex $user->{color};
+     |                 ^^^^^^^^^^^^^^ "#ff0000"
+Negative repeat count does nothing at app.pl line 30.
+  30 | my $space = ' ' x ($width - length $user->{name});
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ -1
+```
+
+### A text or a format that does not fit
+
+Also for `print` and `printf`:
+
+```perl
+Wide character in say at app.pl line 31.
+  31 | say $user->{title};
+     |     ^^^^^^^^^^^^^^ has U+4F1A
+substr outside of string at app.pl line 32.
+  32 | my $end = substr $user->{name}, $start;
+     |                  ^^^^^^^^^^^^^ 3 characters
+     |                                 ^^^^^^ 5
+Missing argument in sprintf at app.pl line 33.
+  33 | my $row = sprintf '%s: %s', $user->{name};
+     |                   ^^^^^^^^ needs 2 values, gets 1
+Redundant argument in sprintf at app.pl line 34.
+  34 | my $cell = sprintf '%s', $user->{name}, $order->{price};
+     |                                         ^^^^^^^^^^^^^^^ not used
+```
+
+All of them are also explained when `use warnings FATAL => 'all'` turns a warning into an error.
 
 ## In a program
 
