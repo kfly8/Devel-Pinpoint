@@ -1,5 +1,5 @@
 requires 'perl', '5.038';
-requires 'B::SourceMap', 'v0.0.5';
+requires 'B::SourceMap', 'v0.0.6';
 
 on 'configure' => sub {
     requires 'Module::Build::Tiny', '0.035';

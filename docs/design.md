@@ -2,11 +2,11 @@
 
 ## The question
 
-Perl calls `$SIG{__WARN__}` with a text and a line. The text sometimes has the name of a variable, but not for
+Perl calls `$SIG{__WARN__}` or `$SIG{__DIE__}` with a text and a line. The text sometimes has the name of a variable, but not for
 `$user->{plan}`, for what a sub has returned, or when there are two candidates. Everything that is missing is known at this
-moment: the op that has warned is still running, and its operands are still on the stack.
+moment: the op that has warned or failed is still running, and its operands are still on the stack.
 
-So nothing is added to the program. All the work is done when there is a warning.
+So nothing is added to the program. All the work is done when there is a message.
 
 ## Which op, and which values
 
@@ -14,7 +14,7 @@ To call the handler, perl saves `PL_op` on its savestack, and gives the handler 
 `Pinpoint.xs` reads both:
 
 - The op is the last `SAVEt_OP` on the savestack. Subs that the handler calls do not save another one.
-- The operands are at the top of the stack before the one of the handler (`PERLSI_WARNHOOK`).
+- The operands are at the top of the stack before the one of the handler (`PERLSI_WARNHOOK`, `PERLSI_DIEHOOK`).
 
 For an operator with two operands these are its left and its right one. Some ops look like one and are not: on the left of
 `$hash{$key}` is a hash, and on the left of `(1, 2) x 3` a list.
@@ -36,6 +36,18 @@ understand, there is no answer.
 What a tied variable returns is not known before its turn. So when there is one, and another argument is undefined, it is not
 certain which one the message is about, and there is no answer.
 
+## One op for many subscripts
+
+Perl makes a single `multideref` of `$x->{a}[0]{b}`. When it fails, it does not tell where. But all steps before the one that
+has failed have worked, and are still there. So `Pinpoint.xs` goes the same way again, and stops at the first value that cannot be
+used as the next step needs it. It must not run code of the program, so it gives up at a tied variable, and at an object that is
+overloaded for this.
+
+The lexical variables are in the pad of the interrupted sub. The handler has one of its own, and has saved the other.
+
+Of the ops that were there before, the `multideref` keeps the one that runs first. `B::SourceMap` gives each dereference with the
+address of this op and its number in the chain, which together with the number of the step leads to the place.
+
 ## From an op to the source
 
 `B::SourceMap` records the operators while perl compiles, each with the address of its op. This is only looked at when there
@@ -47,4 +59,5 @@ An address can be used again after its op is gone. So the name of the op, and th
 
 - A wrong place. All that is not certain gives no answer.
 - A lost message. Whatever fails in the handler, the message of perl comes out.
-- A changed program. `$@`, `$!` and `$1` are as before, and `$SIG{__DIE__}` is not called.
+- A changed program. `$@`, `$!` and `$1` are as before a warning, and `$SIG{__DIE__}` is not called by the work for it. Only errors
+  of perl itself get longer; objects, and what the program dies with, stay the same.
