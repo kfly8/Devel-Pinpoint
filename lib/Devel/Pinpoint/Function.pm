@@ -68,12 +68,16 @@ sub conversions_in ($format) {
     my @uses;
     while ($format =~ /\G[^%]*+%(?:%|([-+ 0#]*(\*?v)?(?:[0-9]+|\*)?(\.(?:[0-9]+|\*)?)?)(?:hh?|ll?|[qLVztj])?([csdiuoxXeEfFgGaAbBDUO]))/gc) {
         my ($how, $vector, $precision, $letter) = ($1, $2, $3, $4);
-        next if !defined $letter;
-        return if $vector && $letter !~ /[diuoxXbBDUO]/;
-        my $is_other = $vector || $letter eq 'c' || $letter eq 's' && $precision;
-        push @uses, ('*') x ($how =~ tr/*//), $is_other ? '?' : $letter eq 's' ? 's' : 'number';
+        next if !defined $letter;    # %%
+        push @uses, ('*') x ($how =~ tr/*//), _use_of($letter, $vector, $precision) // return;
     }
     return $format =~ /\G[^%]*\z/ ? \@uses : undef;
+}
+
+sub _use_of ($letter, $vector, $precision) {
+    return $letter =~ /[diuoxXbBDUO]/ ? '?' : undef if $vector;
+    return $precision || $letter eq 'c' ? '?' : 's' if $letter =~ /[cs]/;
+    return 'number';
 }
 
 # The operands with a note
