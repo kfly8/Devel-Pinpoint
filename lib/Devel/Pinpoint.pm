@@ -20,14 +20,17 @@ XSLoader::load(__PACKAGE__, $VERSION);
 
 my $NOT_NUMERIC = qr/\AArgument (".*") isn't numeric/s;
 
-my @paths;          # the files to point into
-my %operator_at;    # by the address of the op
+my @paths;             # the files to point into
+my $shows_original;    # with the option :original
+my %operator_at;       # by the address of the op
 my %function_at;
 my %dereference_at;
 my %chain_from;    # the dereferences in $x->{a}[0]{b}, by the address of the innermost op and their level
 
-sub import ($class, @directories) {
+sub import ($class, @arguments) {
     my $is_first = !@paths;
+    _set_option($_) for grep { /\A:/ } @arguments;
+    my @directories = grep { !/\A:/ } @arguments;
     push @paths, $is_first ? $0 : (), _modules_in(@directories);
     if (!$is_first) {
         _index_operators() if @directories;
@@ -40,9 +43,11 @@ sub import ($class, @directories) {
     $SIG{__WARN__} = sub {
         no warnings;
         my $drawing = _drawing_for($_[0]);
-        my $message = _with_drawing($_[0], $drawing);
         # As perl does with the name of a sub that does not exist
-        return warn $message if !$previous_warn || !defined &$previous_warn;
+        my $is_printed = !$previous_warn || !defined &$previous_warn;
+        # The text matters to a handler, which may look for it
+        my $message = _with_drawing($_[0], $drawing, $is_printed && !$shows_original);
+        return warn $message if $is_printed;
         @_ = ($message);
         goto &$previous_warn;
     };
@@ -50,7 +55,7 @@ sub import ($class, @directories) {
         no warnings;
         my $drawing      = _drawing_for($_[0]);
         my $has_previous = $previous_die && defined &$previous_die;
-        if (length $drawing) {
+        if ($drawing) {
             # Here it sees this module, as the longer error has to be thrown after it
             my $error = _with_drawing($_[0], $drawing);
             &$previous_die("$error") if $has_previous;    # a copy, which it may change
@@ -58,6 +63,15 @@ sub import ($class, @directories) {
         }
         goto &$previous_die if $has_previous;
     };
+    return;
+}
+
+sub _set_option ($option) {
+    if ($option ne ':original') {
+        require Carp;
+        Carp::croak("Devel::Pinpoint has no option $option");
+    }
+    $shows_original = 1;
     return;
 }
 
@@ -75,14 +89,15 @@ sub _modules_in (@directories) {
 # Nothing may go wrong here: the program has to go on, and the message has to come out.
 # This has to be called in a statement of its own. So has _interrupted, and before any match, as it reads $1.
 sub _drawing_for ($message) {
-    return '' if length ref $message;
+    return if length ref $message;
     local ($@, $SIG{__DIE__});
+    local $.;    # the file that the program has read last, as the source is read here
     return eval {
         no warnings qw(numeric uninitialized);    # of an index in $x->[$i]{a}
         my $interrupted = _interrupted();
         local $!;    # it is 0 from here on, and could be one of the values
         $interrupted && _pinpoint($message, $interrupted);
-    } // '';
+    };
 }
 
 sub _pinpoint ($message, $interrupted) {
@@ -167,11 +182,7 @@ sub _not_numeric_in ($operator, $interrupted, $shown) {
     # An object may be a number in its own way. On the left of "x" is a text.
     my @wrong  = grep { defined $values->[$_] && !ref $values->[$_] && _message_about("$values->[$_]") eq $shown } $operator->{op} eq 'repeat' ? 1 : (0, 1);
     my @ranges = operands_of($operator) or return;
-    return map {
-        {
-            $ranges[$_]->%*, note => $shown
-        }
-    } @wrong;
+    return map { +{ $ranges[$_]->%*, note => "$shown is not numeric" } } @wrong;
 }
 
 # How perl shows this text when it is used as a number, or nothing when it is one
@@ -218,10 +229,13 @@ sub _index_operators () {
 }
 
 # The source is in bytes, and the message may be in characters
-sub _with_drawing ($message, $drawing) {
-    return $message if !length $drawing;
-    utf8::decode($drawing) if utf8::is_utf8($message) || grep { $_ eq 'utf8' } PerlIO::get_layers(*STDERR);
-    return $message . $drawing;
+# When it is short, only "at app.pl line 7." is left of the message, as the notes tell what is wrong
+sub _with_drawing ($message, $drawing, $is_short = 0) {
+    return $message if !$drawing;
+    my ($file, $text) = $drawing->@{ qw(file text) };
+    utf8::decode($text) if utf8::is_utf8($message) || grep { $_ eq 'utf8' } PerlIO::get_layers(*STDERR);
+    my $place = $is_short ? rindex $message, " at $file line " : -1;
+    return ($place < 0 ? $message : substr $message, $place + 1) . $text;
 }
 
 1;
@@ -245,6 +259,9 @@ Devel::Pinpoint - Point at the value that a warning or an error is about
     # While testing
     PERL5OPT=-MDevel::Pinpoint=lib prove -l
 
+    # With the warnings of Perl, too
+    perl -MDevel::Pinpoint=:original app.pl
+
 =head1 DESCRIPTION
 
 A message of Perl has a line, but often does not tell which value of it was wrong:
@@ -253,20 +270,32 @@ A message of Perl has a line, but often does not tell which value of it was wron
     Argument "3 pieces" isn't numeric in multiplication (*) at eg/order.pl line 8.
     Can't call method "city" on an undefined value at eg/order.pl line 9.
 
-With Devel::Pinpoint, the same messages point at the value:
+Devel::Pinpoint points at the value instead:
 
-    Use of uninitialized value in concatenation (.) or string at eg/order.pl line 7.
+    at eg/order.pl line 7.
       7 | say "Hello $user->{name}, your plan is $user->{plan}.";
         |                                        ^^^^^^^^^^^^^ undef
-    Argument "3 pieces" isn't numeric in multiplication (*) at eg/order.pl line 8.
+    at eg/order.pl line 8.
       8 | my $total = $order->{price} * $order->{count};
-        |                               ^^^^^^^^^^^^^^^ "3 pieces"
+        |                               ^^^^^^^^^^^^^^^ "3 pieces" is not numeric
     Can't call method "city" on an undefined value at eg/order.pl line 9.
       9 | say 'Ship to ', $user->{address}->city;
         |                 ^^^^^^^^^^^^^^^^ undef
 
-The program itself stays the same, and runs as fast as before. When the place is not certain, the message is
-the one of Perl.
+The program itself stays the same, and runs as fast as before. When the place is not certain, the warning is the one of Perl.
+
+An error keeps its text, as a program can look at it in C<$@>. So does a warning that a handler in C<$SIG{__WARN__}> from before
+gets.
+
+=head2 With the warnings of Perl
+
+The option C<:original> prints the warning of Perl, too:
+
+    Use of uninitialized value in concatenation (.) or string at eg/order.pl line 7.
+      7 | say "Hello $user->{name}, your plan is $user->{plan}.";
+        |                                        ^^^^^^^^^^^^^ undef
+
+It goes together with directories, as in C<-MDevel::Pinpoint=lib,:original>.
 
 =head2 What it explains
 

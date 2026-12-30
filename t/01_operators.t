@@ -86,16 +86,16 @@ my $size = 1 + length_of(
 );
 sub length_of ($user) { $user->{length} }
 END
-Use of uninitialized value in multiplication (*) at program.pl line 6.
+at program.pl line 6.
   4 |     + $user->{age} # comment
     |       ^^^^^^^^^^^^ undef
-Use of uninitialized value in addition (+) at program.pl line 7.
+at program.pl line 7.
   7 | my $size = 1 + length_of(
     |                ^^^^^^^^^^... undef
 END
 
 is warnings_of("use v5.38;\nmy \$r =\t'\xE3\x81\x82\xE3\x81\x84' .\t\$ENV{NOTHING_IS_HERE} . 'e\xCC\x81';\n"), <<"END", 'tabs and wide characters';
-Use of uninitialized value \$ENV{"NOTHING_IS_HERE"} in concatenation (.) or string at program.pl line 2.
+at program.pl line 2.
   2 | my \$r =\t'\xE3\x81\x82\xE3\x81\x84' .\t\$ENV{NOTHING_IS_HERE} . 'e\xCC\x81';
     |        \t        \t^^^^^^^^^^^^^^^^^^^^^ undef
 END

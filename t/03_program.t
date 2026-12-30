@@ -37,7 +37,7 @@ EXPECTED
 
 for my $name (qw(IGNORE DEFAULT)) {
     is warnings_of("use v5.38; sub $name { print 'called' } BEGIN { \$SIG{__WARN__} = '$name' } use Devel::Pinpoint; my \$none;\nmy \$sum = \$none + 1;\n", '-w'), <<"EXPECTED", "$name is no handler";
-$WARNING 2.
+at program.pl line 2.
   2 | my \$sum = \$none + 1;
     |           ^^^^^ undef
 EXPECTED
@@ -64,7 +64,7 @@ $! = 2;
 my $sum = $none + 1;
 print STDERR "sum=$sum error=$@", "errno=", $! + 0, " match=$1\n";
 END
-$WARNING 7.
+at program.pl line 7.
   7 | my \$sum = \$none + 1;
     |           ^^^^^ undef
 sum=1 error=before
@@ -86,22 +86,22 @@ my $message = 'Use of uninitialized value';
 is warnings_of($program, "-I$library", "-MDevel::Pinpoint=$library"), <<"EXPECTED", 'the modules of a directory';
 $message \$x in addition (+) at lib/Total.pm line 4.
 $message \$none in addition (+) at lib/Total.pm line 6.
-$message in multiplication (*) at lib/Total.pm line 5.
+at lib/Total.pm line 5.
   5 | sub of (\$order) { return \$order->{price} * \$order->{count} }
     |                                            ^^^^^^^^^^^^^^^ undef
-$message \$none in addition (+) at program.pl line 4.
+at program.pl line 4.
   4 | my \$none; my \$n = \$none + Total::of({ price => 1, count => 1 });
     |                   ^^^^^ undef
 EXPECTED
 is warnings_of($program =~ s/use Total/require Total/r, "-I$library", "-MDevel::Pinpoint=$library"), <<"EXPECTED", 'when it is loaded late';
 $message \$x in addition (+) at lib/Total.pm line 4.
-$message \$none in addition (+) at lib/Total.pm line 6.
+at lib/Total.pm line 6.
   6 | my \$sum = \$none + 1;
     |           ^^^^^ undef
-$message in multiplication (*) at lib/Total.pm line 5.
+at lib/Total.pm line 5.
   5 | sub of (\$order) { return \$order->{price} * \$order->{count} }
     |                                            ^^^^^^^^^^^^^^^ undef
-$message \$none in addition (+) at program.pl line 4.
+at program.pl line 4.
   4 | my \$none; my \$n = \$none + Total::of({ price => 1, count => 1 });
     |                   ^^^^^ undef
 EXPECTED
@@ -109,6 +109,60 @@ like warnings_of($program, "-I$library"), qr/line 5\.\n\Q$message\E/, 'not witho
 
 is warnings_of($program, "-I$library", '-MDevel::Pinpoint', "-MDevel::Pinpoint=$library"), warnings_of($program, "-I$library", "-MDevel::Pinpoint=$library"),
    'the same when it is used twice';
+
+my $INPUT = <<'END';
+use v5.38;
+open my $in, '<', \"one\ntwo\n";
+my $line = <$in>;
+my ($none, $many) = (undef, '3 pieces');
+my $sum = $none + 1;
+$sum = 2 * $many;
+print STDERR "read: $.\n";
+END
+is warnings_of($INPUT), <<'EXPECTED', 'the place is left of the message, with the line of the input';
+at program.pl line 5, <$in> line 1.
+  5 | my $sum = $none + 1;
+    |           ^^^^^ undef
+at program.pl line 6, <$in> line 1.
+  6 | $sum = 2 * $many;
+    |            ^^^^^ "3 pieces" is not numeric
+read: 1
+EXPECTED
+
+is warnings_of($INPUT, '-MDevel::Pinpoint=:original'), <<'EXPECTED', 'the whole message with :original';
+Use of uninitialized value $none in addition (+) at program.pl line 5, <$in> line 1.
+  5 | my $sum = $none + 1;
+    |           ^^^^^ undef
+Argument "3 pieces" isn't numeric in multiplication (*) at program.pl line 6, <$in> line 1.
+  6 | $sum = 2 * $many;
+    |            ^^^^^ "3 pieces" is not numeric
+read: 1
+EXPECTED
+
+like warnings_of($program, "-I$library", "-MDevel::Pinpoint=:original,$library"), qr/^Use of .* line 5\.\n  5 \| .*^Use of .* line 4\.\n  4 \| /ms, 'with a directory, too';
+like warnings_of($INPUT, '-MDevel::Pinpoint=:orignal'), qr/\ADevel::Pinpoint has no option :orignal at /, 'an option that does not exist';
+
+is warnings_of(<<'END'), <<'EXPECTED', 'a value that looks like a place';
+use v5.38;
+my $text = '1 at program.pl line 9.';
+my $sum = $text + 1;
+END
+at program.pl line 3.
+  3 | my $sum = $text + 1;
+    |           ^^^^^ "1 at program.pl line 9." is not numeric
+EXPECTED
+
+is warnings_of(<<'END'), <<"EXPECTED", 'an error of a fatal warning keeps its text';
+use v5.38;
+use warnings FATAL => 'all';
+my $none;
+eval { my $sum = $none + 1 };
+print STDERR $@ =~ /^Use of uninitialized/ ? 'found: ' : 'not found: ', $@;
+END
+found: $WARNING 4.
+  4 | eval { my \$sum = \$none + 1 };
+    |                  ^^^^^ undef
+EXPECTED
 
 my $ERROR = q(Can't call method "name" on an undefined value at program.pl line);
 
@@ -181,11 +235,11 @@ my $sum = $none + 1;
 my $text = "a $none b";
 END
 fetched
-$WARNING 4.
+at program.pl line 4.
   4 | my \$sum = \$none + 1;
     |           ^^^^^ undef
 fetched
-Use of uninitialized value \$none in concatenation (.) or string at program.pl line 5.
+at program.pl line 5.
   5 | my \$text = "a \$none b";
     |               ^^^^^ undef
 EXPECTED

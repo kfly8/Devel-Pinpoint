@@ -106,16 +106,16 @@ $r = "a
   $name $none
 ";
 PROGRAM
-Use of uninitialized value $none in concatenation (.) or string at program.pl line 3.
+at program.pl line 3.
   5 |   $none
     |   ^^^^^ undef
-Use of uninitialized value $none in concatenation (.) or string at program.pl line 7.
+at program.pl line 7.
   8 | $none
     | ^^^^^ undef
-Use of uninitialized value $none in concatenation (.) or string at program.pl line 10.
+at program.pl line 10.
   13 |         your plan is $none
      |                      ^^^^^ undef
-Use of uninitialized value $none in concatenation (.) or string at program.pl line 15.
+at program.pl line 15.
   16 |   $name $none
      |         ^^^^^ undef
 WARNINGS

@@ -14,6 +14,9 @@ perl -Ilib -MDevel::Pinpoint=lib app.pl
 
 # While testing
 PERL5OPT=-MDevel::Pinpoint=lib prove -l
+
+# With the warnings of Perl, too
+perl -MDevel::Pinpoint=:original app.pl
 ```
 
 # DESCRIPTION
@@ -26,22 +29,36 @@ Argument "3 pieces" isn't numeric in multiplication (*) at eg/order.pl line 8.
 Can't call method "city" on an undefined value at eg/order.pl line 9.
 ```
 
-With Devel::Pinpoint, the same messages point at the value:
+Devel::Pinpoint points at the value instead:
 
 ```perl
-Use of uninitialized value in concatenation (.) or string at eg/order.pl line 7.
+at eg/order.pl line 7.
   7 | say "Hello $user->{name}, your plan is $user->{plan}.";
     |                                        ^^^^^^^^^^^^^ undef
-Argument "3 pieces" isn't numeric in multiplication (*) at eg/order.pl line 8.
+at eg/order.pl line 8.
   8 | my $total = $order->{price} * $order->{count};
-    |                               ^^^^^^^^^^^^^^^ "3 pieces"
+    |                               ^^^^^^^^^^^^^^^ "3 pieces" is not numeric
 Can't call method "city" on an undefined value at eg/order.pl line 9.
   9 | say 'Ship to ', $user->{address}->city;
     |                 ^^^^^^^^^^^^^^^^ undef
 ```
 
-The program itself stays the same, and runs as fast as before. When the place is not certain, the message is
-the one of Perl.
+The program itself stays the same, and runs as fast as before. When the place is not certain, the warning is the one of Perl.
+
+An error keeps its text, as a program can look at it in `$@`. So does a warning that a handler in `$SIG{__WARN__}` from before
+gets.
+
+## With the warnings of Perl
+
+The option `:original` prints the warning of Perl, too:
+
+```perl
+Use of uninitialized value in concatenation (.) or string at eg/order.pl line 7.
+  7 | say "Hello $user->{name}, your plan is $user->{plan}.";
+    |                                        ^^^^^^^^^^^^^ undef
+```
+
+It goes together with directories, as in `-MDevel::Pinpoint=lib,:original`.
 
 ## What it explains
 

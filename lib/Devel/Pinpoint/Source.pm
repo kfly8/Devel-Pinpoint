@@ -48,7 +48,7 @@ sub _moved ($line, $column, $text) {
     return $breaks ? ($line + $breaks, length $text =~ s/.*\n//sr) : ($line, $column + length $text);
 }
 
-# The lines of the source, with ^^^^ below each range, and its note
+# The file, and a text with the lines of the source, with ^^^^ below each range, and its note
 sub drawing_of ($file, @marks) {
     my $lines   = lines_of($file);
     my $width   = length $marks[-1]{line};
@@ -63,7 +63,7 @@ sub drawing_of ($file, @marks) {
                 '^' x length(_space_like($marked)), $is_all ? '' : '...', $mark->{note};
         $last = $mark->{line};
     }
-    return $drawing;
+    return { file => $file, text => $drawing };
 }
 
 # A note with the text of a value, on one line, and in bytes as the source is

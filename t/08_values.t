@@ -21,6 +21,7 @@ my ($r, @l, %h) = 1;
 my $order = { price => 1200, count => 0, half => 0.5, note => 'none', empty => '' };
 my $user = { name => 'kay', wide => "\x{3042}\x{3044}", latin => "\xe9", color => '#ff0000' };
 my $was_run = 0;
+my ($large, $long, $below) = ('f' x 17, 'f' x 9, -5);
 my ($position, $width, $format) = (9, 3, '%s and %s');
 my $object = bless [], 'Text';
 tie my $tied, 'Tied';
@@ -57,21 +58,21 @@ marks_are 'division by zero' => (
 );
 
 marks_are 'a wide character' => (
-    'say $null $user->{wide}'                                                   => '$user->{wide} has U+3042',
-    'print $null "a", $user->{wide}, $user->{name}'                             => '$user->{wide} has U+3042',
-    'print $null $user->{latin}, "\x{3044}"'                                    => '"\x{3044}" has U+3044',
-    'printf $null "%s-%s", $user->{wide}, "a"'                                  => '$user->{wide} has U+3042',
-    '@l = ("a", $user->{wide}); say $null @l, 1'                                => '@l has U+3042',
+    'say $null $user->{wide}'                                                   => '$user->{wide} has the wide character U+3042',
+    'print $null "a", $user->{wide}, $user->{name}'                             => '$user->{wide} has the wide character U+3042',
+    'print $null $user->{latin}, "\x{3044}"'                                    => '"\x{3044}" has the wide character U+3044',
+    'printf $null "%s-%s", $user->{wide}, "a"'                                  => '$user->{wide} has the wide character U+3042',
+    '@l = ("a", $user->{wide}); say $null @l, 1'                                => '@l has the wide character U+3042',
     'say $null @l, none(), 1'                                                   => '',
-    'say $null "a", join "", @l'                                                => 'join "", @l has U+3042',
+    'say $null "a", join "", @l'                                                => 'join "", @l has the wide character U+3042',
     'say $null $tied'                                                           => '',
     'say $null $object'                                                         => '',
-    'printf $null "%5s %d %05.1f", $user->{wide}, 1, 2'                         => '$user->{wide} has U+3042',
-    'printf $null "%s-%s-%s", 1, @l'                                            => '@l has U+3042',
+    'printf $null "%5s %d %05.1f", $user->{wide}, 1, 2'                         => '$user->{wide} has the wide character U+3042',
+    'printf $null "%s-%s-%s", 1, @l'                                            => '@l has the wide character U+3042',
     'printf $null "%c%.0s", 256, $user->{wide}'                                 => '',
-    '{ no warnings "numeric"; printf $null "%d%s", $user->{wide}, "\x{3044}" }' => '"\x{3044}" has U+3044',
-    '{ no warnings "redundant"; printf $null "%s", "\x{3044}", $user->{wide} }' => '"\x{3044}" has U+3044',
-    '{ local $\ = "\x{3044}"; say $null $user->{wide} }'                        => '$user->{wide} has U+3042',
+    '{ no warnings "numeric"; printf $null "%d%s", $user->{wide}, "\x{3044}" }' => '"\x{3044}" has the wide character U+3044',
+    '{ no warnings "redundant"; printf $null "%s", "\x{3044}", $user->{wide} }' => '"\x{3044}" has the wide character U+3044',
+    '{ local $\ = "\x{3044}"; say $null $user->{wide} }'                        => '$user->{wide} has the wide character U+3042',
     '{ local $\ = "\x{3044}"; print $null $user->{name} }'                      => '',
     '{ local $, = "\x{3042}"; say $null 1, 2 }'                                 => '',
 );
@@ -85,17 +86,17 @@ marks_are 'a tied separator' => (
 );
 
 marks_are 'outside of a text' => (
-    '$r = substr $user->{name}, $position'                                   => '$user->{name} is 3 characters, $position is 9',
-    '$r = substr $user->{name}, 9'                                           => '$user->{name} is 3 characters',
-    '$r = substr $user->{name}, $position, $width'                           => '$user->{name} is 3 characters, $position is 9',
-    '$r = substr $user->{name}, -$position, $width'                          => '$user->{name} is 3 characters, -$position is -9, $width is 3',
-    'try { substr($user->{name}, $position) = "x" }'                         => '$user->{name} is 3 characters, $position is 9',
-    'try { substr($user->{name}, $position, 1, "x") }'                       => '$user->{name} is 3 characters, $position is 9',
+    '$r = substr $user->{name}, $position'                                   => '$user->{name} has only 3 characters, $position is 9',
+    '$r = substr $user->{name}, 9'                                           => '$user->{name} has only 3 characters',
+    '$r = substr $user->{name}, $position, $width'                           => '$user->{name} has only 3 characters, $position is 9',
+    '$r = substr $user->{name}, -$position, $width'                          => '$user->{name} has only 3 characters, -$position is -9, $width is 3',
+    'try { substr($user->{name}, $position) = "x" }'                         => '$user->{name} has only 3 characters, $position is 9',
+    'try { substr($user->{name}, $position, 1, "x") }'                       => '$user->{name} has only 3 characters, $position is 9',
     '{ use bytes; $r = substr $user->{wide}, $position }'                    => '',
-    'my $digits = "01234"; $r = $digits + 1; $r = substr $digits, $position' => '$digits is 5 characters, $position is 9',
-    '$! = 2; $r = substr $user->{name}, $! + 5'                              => '$user->{name} is 3 characters, $! + 5 is 7',
-    '$! = 99999; my $size = length $!; $r = substr($!, 999) // $size'        => '$! is ' . do { local $! = 99999; length $! } . ' characters',
-    'my $short = "x"; $r = substr $short, $position'                         => '$short is 1 character, $position is 9',
+    'my $digits = "01234"; $r = $digits + 1; $r = substr $digits, $position' => '$digits has only 5 characters, $position is 9',
+    '$! = 2; $r = substr $user->{name}, $! + 5'                              => '$user->{name} has only 3 characters, $! + 5 is 7',
+    '$! = 99999; my $size = length $!; $r = substr($!, 999) // $size'        => '$! has only ' . do { local $! = 99999; length $! } . ' characters',
+    'my $short = "x"; $r = substr $short, $position'                         => '$short has only 1 character, $position is 9',
 );
 
 marks_are 'a number that a function does not take' => (
@@ -106,13 +107,16 @@ marks_are 'a number that a function does not take' => (
     'try { $r = log $object }' => '$object is 0',
     'try { no warnings; $r = log $order->{note} }' => '$order->{note} is "none"',
     'try { $r = 1 + log $order->{count} }' => '$order->{count} is 0',
-    '$r = chr($order->{count} - 4)' => '$order->{count} - 4 is -4',
-    '$r = "-" x ($width - length $user->{color})' => '($width - length $user->{color}) is -4',
-    '$r = "-" x (9 ** 9 ** 9)' => '(9 ** 9 ** 9) is Inf',
-    'try { $r = hex $user->{wide} }' => '$user->{wide} has U+3042',
-    '$r = hex $user->{color}' => '$user->{color} is "#ff0000"',
+    '$r = chr($order->{count} - 4)' => '$order->{count} - 4 is -4 is negative',
+    '$r = "-" x ($width - length $user->{color})' => '($width - length $user->{color}) is -4 is negative',
+    '$r = "-" x (9 ** 9 ** 9)' => '(9 ** 9 ** 9) is Inf is not finite',
+    'try { $r = hex $user->{wide} }' => '$user->{wide} has the wide character U+3042',
+    '$r = hex $large' => '$large is "fffffffffffffffff" is too large, $large is "fffffffffffffffff" has more than 32 bits',
+    '$r = hex $long' => '$long is "fffffffff" has more than 32 bits',
+    '$r = chr $below' => '$below is -5 is negative',
+    '$r = hex $user->{color}' => '$user->{color} is "#ff0000" has the illegal digit \'#\'',
     '$r = oct($user->{name}) + 1' => '',
-    '$r = hex "$user->{color}\n"' => '"$user->{color}\n" is "#ff0000\n"',
+    '$r = hex "$user->{color}\n"' => '"$user->{color}\n" is "#ff0000\n" has the illegal digit \'#\'',
     'try { no warnings; $r = log $user->{wide} }' => qq{\$user->{wide} is "\xe3\x81\x82\xe3\x81\x84"},
     '$r = oct "0b12"' => '',
 );

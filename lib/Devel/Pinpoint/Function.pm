@@ -36,14 +36,14 @@ sub undefined_operands ($function, $interrupted) {
 # The function tells whether perl would complain about a value like this
 sub not_numeric_operands ($function, $interrupted, $shown, $is_wrong) {
     my @operands = $function->{operands}->@*;
-    return placed(noted($shown, @operands)) if _is_only_one(@operands);
+    return placed(noted("$shown is not numeric", @operands)) if _is_only_one(@operands);
     my ($pairs, $lists, $left) = operands_with_values($function, $interrupted) or return;
     # An object may be a number in its own way, and to ask it would run its code
     my $is_like_it = sub ($value) { defined $value && (blessed $value || !ref $value && !Devel::Pinpoint::_has_number($value) && $is_wrong->("$value")) };
     # The first one is a text, and so are those for %s, which can look the same
     my @wrong = grep { $is_like_it->($_->[1]) } @$pairs;
     return if @wrong != 1 || ref $wrong[0][1] || $wrong[0][0] == $operands[0] || grep { $is_like_it->($_) } @$left;
-    return placed(noted($shown, $wrong[0][0]));
+    return placed(noted("$shown is not numeric", $wrong[0][0]));
 }
 
 sub _is_only_one (@operands) { return @operands == 1 && $operands[0]{is_single} }

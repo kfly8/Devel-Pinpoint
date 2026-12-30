@@ -11,13 +11,15 @@ our @EXPORT_OK = qw(is_about_value unfit_operands);
 
 # What perl says when a value is defined, but cannot be used like this. For each op there is a pattern, and a function that finds the
 # operands. It gets the operator or the function as B::SourceMap has it, what is known of the interrupted op, and what was matched.
+# When the note would only be the value, another function tells what is wrong with it. A warning is printed without its own text.
 
 my $RIGHT_OF_DIVISION = [ qr/\AIllegal division by zero at / => \&_right_operand ];
 my $RIGHT_OF_MODULUS  = [ qr/\AIllegal modulus zero at / => \&_right_operand ];
 my $ROOT              = [ qr/\ACan't take (?:sqrt|log) of (\S+) at / => \&_only_operand ];
-my $CHARACTER         = [ qr/\A(?:Invalid negative number \((\S+)\) in|Cannot) chr (?:(\S+) )?at / => \&_only_operand ];
+my $CHARACTER         = [ qr/\A(?:Invalid negative number \((\S+)\) in|Cannot) chr (?:(\S+) )?at / => \&_only_operand, \&_problem_of_number ];
 my $DIGITS            = [
     qr/\A(?:Illegal \w+ digit '.*?' ignored|Integer overflow in \w+ number|\w+ number > \w+ non-portable) at /s => \&_only_text,
+    \&_problem_of_digits,
 ];
 my $WIDE   = [ qr/\AWide character in (?:print|say|printf|hex|oct) at / => \&_wide_operands ];
 my $FORMAT = [ qr/\A(Missing|Redundant) argument in s?printf at / => \&_format_or_unused ];
@@ -27,7 +29,7 @@ my %EXPLAINED = (
     i_divide => [$RIGHT_OF_DIVISION],
     modulo   => [$RIGHT_OF_MODULUS],
     i_modulo => [$RIGHT_OF_MODULUS],
-    repeat   => [ [ qr/\A(?:Negative|Non-finite) repeat count does nothing at / => \&_right_operand ] ],
+    repeat   => [ [ qr/\A(?:Negative|Non-finite) repeat count does nothing at / => \&_right_operand, \&_problem_of_number ] ],
     sqrt     => [$ROOT],
     log      => [$ROOT],
     chr      => [$CHARACTER],
@@ -47,13 +49,24 @@ sub is_about_value ($message, $op) {
 # The operands with a note, or nothing when it is not certain
 sub unfit_operands ($message, $source, $interrupted) {
     for (($EXPLAINED{ $interrupted->{op} } // [])->@*) {
-        my ($pattern, $find) = @$_;
+        my ($pattern, $find, $problem_of) = @$_;
         next if $message !~ $pattern;
         my @operands = $find->($source, $interrupted, grep { defined } $1, $2);
         # Of the 0 in $x / 0 the source says it all
-        return grep { text_of($source->{file}, $_) ne $_->{note} } @operands;
+        @operands = grep { text_of($source->{file}, $_) ne $_->{note} } @operands;
+        my $problem = $problem_of ? printable($problem_of->($message)) : '';
+        return map { +{ %$_, note => "$_->{note}$problem" } } @operands;
     }
     return;
+}
+
+sub _problem_of_number ($message) {
+    return $message =~ /\A\w+ negative|\ANegative/ ? ' is negative' : ' is not finite';
+}
+
+sub _problem_of_digits ($message) {
+    return " has the illegal digit '$1'" if $message =~ /\AIllegal \w+ digit '(.*?)' ignored/s;
+    return $message =~ /\AInteger overflow/ ? ' is too large' : ' has more than 32 bits';
 }
 
 sub _right_operand ($operator, $interrupted, @) {
@@ -112,7 +125,7 @@ sub _is_wide ($value) { return defined $value && !ref $value && $value =~ /[^\x0
 
 sub _note_of_wide ($text) {
     my ($character) = $text =~ /([^\x00-\xFF])/;
-    return sprintf 'has U+%04X', ord $character;
+    return sprintf 'has the wide character U+%04X', ord $character;
 }
 
 sub _text_and_offset ($function, $interrupted, @) {
@@ -122,7 +135,7 @@ sub _text_and_offset ($function, $interrupted, @) {
     my ($text, $offset, $length) = @$pairs;
     return if grep { ref $_->[1] } @$pairs;
     my $count = length($text->[1] // '');
-    my @marks = noted(defined $text->[1] ? $count == 1 ? '1 character' : "$count characters" : 'undef', $text->[0]);
+    my @marks = noted(defined $text->[1] ? $count == 1 ? 'has only 1 character' : "has only $count characters" : 'undef', $text->[0]);
     push @marks, _shown_at(@$offset);
     # From the end, it depends on the length whether anything is inside
     push @marks, _shown_at(@$length) if $length && looks_like_number($offset->[1]) && $offset->[1] < 0;

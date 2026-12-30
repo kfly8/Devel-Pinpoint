@@ -73,9 +73,15 @@ is a warning. As the recording has to stop for this, it does not happen while pe
 
 An address can be used again after its op is gone. So the name of the op, and the file of the message, have to be the same too.
 
+## What is left of the message
+
+What is only printed is short: the place, the line, and the notes. So a note has to tell what is wrong, as `"3 pieces" is not numeric`
+does. What a program can read keeps the text of perl, as it may look for it: `$@`, and the argument of a `$SIG{__WARN__}` from before.
+The option `:original` is for all others who want this text.
+
 ## What must not happen
 
 - A wrong place. All that is not certain gives no answer.
 - A lost message. Whatever fails in the handler, the message of perl comes out.
-- A changed program. `$@`, `$!` and `$1` are as before a warning, and `$SIG{__DIE__}` is not called by the work for it. Only errors
+- A changed program. `$@`, `$!`, `$.` and `$1` are as before a warning, and `$SIG{__DIE__}` is not called by the work for it. Only errors
   of perl itself get longer; objects, and what the program dies with, stay the same.
