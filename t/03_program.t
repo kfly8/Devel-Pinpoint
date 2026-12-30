@@ -128,6 +128,13 @@ $WARNING 6, <\$in> line 1.
 read: 1
 EXPECTED
 
+is warnings_of(<<'END'), "a warning\n", 'a message comes out whatever happens';
+use v5.38;
+package Broken { sub TIESCALAR { bless [] } sub FETCH { die "broken\n" } }
+tie $., 'Broken';
+warn "a warning\n";
+END
+
 my $ERROR = q(Can't call method "name" on an undefined value at program.pl line);
 
 is warnings_of(<<'END'), <<"EXPECTED", 'an error goes on as before';

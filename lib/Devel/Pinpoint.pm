@@ -77,11 +77,11 @@ sub _modules_in (@directories) {
 sub _drawing_for ($message) {
     return '' if length ref $message;
     local ($@, $SIG{__DIE__});
-    local $.;    # the file that the program has read last, as the source is read here
     return eval {
         no warnings qw(numeric uninitialized);    # of an index in $x->[$i]{a}
         my $interrupted = _interrupted();
         local $!;    # it is 0 from here on, and could be one of the values
+        local $.;    # the file that the program has read last, as the source is read here
         $interrupted && _pinpoint($message, $interrupted);
     } // '';
 }
