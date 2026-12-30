@@ -71,7 +71,7 @@ sub _modules_in (@directories) {
     my @found;
     # A program can start others with the same options, where these directories do not exist or cannot be read
     no warnings 'File::Find';
-    File::Find::find({ no_chdir => 1, wanted => sub { push @found, $_ if /\.pm\z/ } }, @directories) if @directories;
+    File::Find::find({ no_chdir => 1, follow_fast => 1, follow_skip => 2, wanted => sub { push @found, $_ if /\.pm\z/ } }, @directories) if @directories;
     return @found;
 }
 

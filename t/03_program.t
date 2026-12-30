@@ -110,9 +110,15 @@ like warnings_of($program, "-I$library", '-MDevel::Pinpoint'), qr/line 5\.\n\Q$m
 
 my $current = getcwd();
 chdir "$library/.." or die $!;
-my $explained = warnings_of($program, '-Ilib', '-MDevel::Pinpoint=lib');
-like $explained, qr/line 5\.\n  5 \| sub of/, 'lib can be named';
+rename 'lib', 'plugins' or die $!;
+my $explained = warnings_of($program, '-Iplugins', '-MDevel::Pinpoint=plugins') =~ s/plugins/lib/gr;
+like $explained, qr/line 5\.\n  5 \| sub of/, 'a directory that is named';
+symlink 'plugins', 'lib' or die $!;
+is warnings_of($program, '-Ilib', '-MDevel::Pinpoint'), $explained, 'lib is a link';
+unlink 'lib' or die $!;
+rename 'plugins', 'lib' or die $!;
 is warnings_of($program, '-Ilib', '-MDevel::Pinpoint'), $explained, 'lib does not have to be named';
+is warnings_of($program, '-Ilib', '-MDevel::Pinpoint=lib'), $explained, 'lib can be named';
 is warnings_of($program, "-I$library", '-MDevel::Pinpoint'), $explained, 'also with its whole path, as prove -l does';
 mkdir 'lib/closed', 0 or die $!;
 is warnings_of($program, '-Ilib', '-MDevel::Pinpoint=missing'), $explained, 'directories that are missing or cannot be read';
