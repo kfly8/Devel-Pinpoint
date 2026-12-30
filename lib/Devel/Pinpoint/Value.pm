@@ -148,12 +148,15 @@ sub _shown_at ($operand, $value) {
 
 my $MOST_CHARACTERS = 40;
 
+# Perl writes 0.9999999999999999 as 1, which would not explain why it is 0 for a %
+sub _exact ($number) { return "$number" == $number ? "$number" : sprintf '%.17g', $number }
+
 sub _shown ($value) {
     return 'undef' if !defined $value;
     my $text      = "$value";
     my $is_number = looks_like_number($text) && $text !~ /\s/;
     # Perl takes the number of a value that has a number and another text, as $! has
-    return 0 + $value if Devel::Pinpoint::_has_number($value) && !($is_number && $text == $value);
+    return _exact(0 + $value) if Devel::Pinpoint::_has_number($value) && !($is_number && $text == $value);
     return $text if $is_number;
     return length $text > $MOST_CHARACTERS ? '"' . substr($text, 0, $MOST_CHARACTERS) . '"...' : qq{"$text"};
 }

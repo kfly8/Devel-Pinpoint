@@ -41,17 +41,19 @@ sub marks_are ($name, @expected) {
 }
 
 marks_are 'division by zero' => (
-    'try { $r = $order->{price} / $order->{count} }'                     => '$order->{count} is 0',
-    'try { $r = 1 / $order->{half} + $order->{price} / $h{a} }'          => '$h{a} is undef, $h{a} is undef',
-    'try { $r = 5; $r /= $order->{count} }'                              => '$order->{count} is 0',
-    'try { $r = $order->{price} / ($order->{count} * 2) }'               => '($order->{count} * 2) is 0',
-    'try { $r = $order->{price} % $order->{half} }'                      => '$order->{half} is 0.5',
-    'try { use integer; $r = $order->{price} / zero() }'                 => 'zero() is 0',
-    'try { use integer; $r = $order->{price} % zero() }'                 => 'zero() is 0',
-    'try { no warnings; $r = $order->{price} / $order->{note} }'         => '$order->{note} is "none"',
-    'try { no warnings; $r = $order->{price} / $order->{empty} }'        => '$order->{empty} is ""',
-    'try { $r = $order->{price} / 0 }'                                   => '',
-    'try { die "Illegal division by zero at ", __FILE__, " line 1.\n" }' => '',
+    'try { $r = $order->{price} / $order->{count} }'                            => '$order->{count} is 0',
+    'try { $r = 1 / $order->{half} + $order->{price} / $h{a} }'                 => '$h{a} is undef, $h{a} is undef',
+    'try { $r = 5; $r /= $order->{count} }'                                     => '$order->{count} is 0',
+    'try { $r = $order->{price} / ($order->{count} * 2) }'                      => '($order->{count} * 2) is 0',
+    'try { $r = $order->{price} % $order->{half} }'                             => '$order->{half} is 0.5',
+    'try { use integer; $r = $order->{price} / zero() }'                        => 'zero() is 0',
+    'try { use integer; $r = $order->{price} % zero() }'                        => 'zero() is 0',
+    'try { no warnings; $r = $order->{price} / $order->{note} }'                => '$order->{note} is "none"',
+    'try { no warnings; $r = $order->{price} / $order->{empty} }'               => '$order->{empty} is ""',
+    'my $nearly = 1 - 2 ** -53; try { $r = $order->{price} % $nearly }'         => '$nearly is 0.99999999999999989',
+    'my $almost = "0.9999999999999999"; try { $r = $order->{price} % $almost }' => '$almost is 0.99999999999999989',
+    'try { $r = $order->{price} / 0 }'                                          => '',
+    'try { die "Illegal division by zero at ", __FILE__, " line 1.\n" }'        => '',
 );
 
 marks_are 'a wide character' => (
