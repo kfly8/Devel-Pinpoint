@@ -6,15 +6,15 @@ Devel::Pinpoint - Point at the value that a warning or an error is about
 # SYNOPSIS
 
     % cat app.pl
-    use v5.38;
+    use warnings;
 
     my $user = { name => 'Kay' };
-    say "Hello $user->{name}, your plan is $user->{plan}.";
+    print "Hello $user->{name}, your plan is $user->{plan}.\n";
 
     % perl -MDevel::Pinpoint app.pl
     Use of uninitialized value in concatenation (.) or string at app.pl line 4.
-      4 | say "Hello $user->{name}, your plan is $user->{plan}.";
-        |                                        ^^^^^^^^^^^^^ undef
+      4 | print "Hello $user->{name}, your plan is $user->{plan}.\n";
+        |                                          ^^^^^^^^^^^^^ undef
 
 # DESCRIPTION
 
@@ -160,6 +160,8 @@ installed modules, and directories that `use lib` adds later. It also leaves out
 In a program, `use Devel::Pinpoint;` does the same for all that comes after it.
 
 # LIMITATIONS
+
+Run it with Perl 5.38 or later. Your program can still support older versions.
 
 These messages have no mark:
 
