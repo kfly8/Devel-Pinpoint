@@ -42,7 +42,7 @@
       },
       "runtime" : {
          "requires" : {
-            "B::SourceMap" : "v0.0.6",
+            "B::SourceMap" : "v0.0.7",
             "perl" : "v5.38.0"
          }
       },

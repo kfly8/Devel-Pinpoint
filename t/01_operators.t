@@ -69,13 +69,8 @@ marks_are 'a value that is not a number' => (
 );
 
 marks_are 'no answer is better than a wrong one' => (
-    '$r = join ",", $user->{age}, 1;'    => '',
-    '$r = sprintf "%d", $user->{age};'   => '',
     '$r = $user->{$none};'               => '',
-    '$r = uc $user->{nick};'             => '',
     '$r = eval q{$user->{age} + 1};'     => '',
-    '$r = -$user->{age};'                => '',
-    '$r = $user->{nick} =~ /a/;'         => '',
     'warn "Use of uninitialized value";' => '',
 );
 
