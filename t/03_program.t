@@ -6,6 +6,8 @@ A program does the same as without this module, and the messages always come out
 
 use v5.38;
 use Cwd qw(getcwd);
+use File::Copy qw(copy);
+use File::Temp ();
 use Test2::V0;
 
 use lib 't/lib';
@@ -84,7 +86,7 @@ my $sum = $none + 1;
 END
 my $program = "use v5.38;\nuse Total;\nTotal::of({ price => 100 });\nmy \$none; my \$n = \$none + Total::of({ price => 1, count => 1 });\n";
 my $message = 'Use of uninitialized value';
-is warnings_of($program, "-I$library", "-MDevel::Pinpoint=$library"), <<"EXPECTED", 'the modules of a directory';
+is warnings_of($program, "-I$library", '-MDevel::Pinpoint'), <<"EXPECTED", 'the modules of a directory';
 $message \$x in addition (+) at lib/Total.pm line 4.
 $message \$none in addition (+) at lib/Total.pm line 6.
 $message in multiplication (*) at lib/Total.pm line 5.
@@ -94,7 +96,7 @@ $message \$none in addition (+) at program.pl line 4.
   4 | my \$none; my \$n = \$none + Total::of({ price => 1, count => 1 });
     |                   ^^^^^ undef
 EXPECTED
-is warnings_of($program =~ s/use Total/require Total/r, "-I$library", "-MDevel::Pinpoint=$library"), <<"EXPECTED", 'when it is loaded late';
+is warnings_of($program =~ s/use Total/require Total/r, "-I$library", '-MDevel::Pinpoint'), <<"EXPECTED", 'when it is loaded late';
 $message \$x in addition (+) at lib/Total.pm line 4.
 $message \$none in addition (+) at lib/Total.pm line 6.
   6 | my \$sum = \$none + 1;
@@ -106,27 +108,37 @@ $message \$none in addition (+) at program.pl line 4.
   4 | my \$none; my \$n = \$none + Total::of({ price => 1, count => 1 });
     |                   ^^^^^ undef
 EXPECTED
-like warnings_of($program, "-I$library", '-MDevel::Pinpoint'), qr/line 5\.\n\Q$message\E/, 'not without the directory';
+my $explained = warnings_of($program, "-I$library", '-MDevel::Pinpoint');
+is warnings_of($program, "-I$library", ('-MDevel::Pinpoint') x 2), $explained, 'the same when it is used twice';
+my $more = File::Temp->newdir;
+copy("$library/Total.pm", $more) or die $!;
+is warnings_of("use lib '$more'; use Devel::Pinpoint; $program", '-MDevel::Pinpoint') =~ s/\Q$more/lib/gr, $explained, 'the second time with more directories';
 
+is warnings_of("BEGIN { push \@INC, undef, sub { } } use Devel::Pinpoint; $program", "-I$library", '-w'), $explained, 'with all that can be in @INC';
 my $current = getcwd();
 chdir "$library/.." or die $!;
-rename 'lib', 'plugins' or die $!;
-my $explained = warnings_of($program, '-Iplugins', '-MDevel::Pinpoint=plugins') =~ s/plugins/lib/gr;
-like $explained, qr/line 5\.\n  5 \| sub of/, 'a directory that is named';
-symlink 'plugins', 'lib' or die $!;
-is warnings_of($program, '-Ilib', '-MDevel::Pinpoint'), $explained, 'lib is a link';
-unlink 'lib' or die $!;
-rename 'plugins', 'lib' or die $!;
-is warnings_of($program, '-Ilib', '-MDevel::Pinpoint'), $explained, 'lib does not have to be named';
-is warnings_of($program, '-Ilib', '-MDevel::Pinpoint=lib'), $explained, 'lib can be named';
-is warnings_of($program, "-I$library", '-MDevel::Pinpoint'), $explained, 'also with its whole path, as prove -l does';
+is warnings_of($program, '-Ilib', '-MDevel::Pinpoint'), $explained, 'a directory of -I';
+is warnings_of("use lib 'lib'; $program", '-MDevel::Pinpoint'), $explained, 'lib without -I';
 mkdir 'lib/closed', 0 or die $!;
-is warnings_of($program, '-Ilib', '-MDevel::Pinpoint=missing'), $explained, 'directories that are missing or cannot be read';
+is warnings_of($program, '-Ilib', '-Imissing', '-MDevel::Pinpoint'), $explained, 'directories that are missing or cannot be read';
 rmdir 'lib/closed' or die $!;
+
+rename 'lib', 'plugins' or die $!;
+is warnings_of($program, "-I$_", '-MDevel::Pinpoint') =~ s/plugins/lib/gr, $explained, "with -I$_" for 'plugins', './plugins';
+symlink 'plugins', 'lib' or die $!;
+is warnings_of($program, "-I$library/../plugins", '-Ilib', '-MDevel::Pinpoint') =~ s{lib/../plugins}{lib}gr, $explained, 'a directory with two names';
+is warnings_of($program, '-Ilib', '-MDevel::Pinpoint'), $explained, 'a link to a directory';
+unlink 'lib' or die $!;
+
+mkdir $_ or die $! for 'local', 'local/lib';
+rename 'plugins', 'local/lib/perl5' or die $!;
+my $is_left = qr/Total\.pm line 5\.\n\Q$message\E/;
+like warnings_of($program, '-Ilocal/lib/perl5', '-MDevel::Pinpoint'), $is_left, 'not into installed modules';
+chdir 'local/lib/perl5' or die $!;
+like warnings_of($program, '-I.', '-MDevel::Pinpoint'), $is_left, 'not into all that is below the current directory';
 chdir $current or die $!;
 
-is warnings_of($program, "-I$library", '-MDevel::Pinpoint', "-MDevel::Pinpoint=$library"), warnings_of($program, "-I$library", "-MDevel::Pinpoint=$library"),
-   'the same when it is used twice';
+like warnings_of('print "It runs\n"', '-MDevel::Pinpoint=lib'), qr/\ADevel::Pinpoint has no options.*-Ilib\n(?!.*It runs)/s, 'no options';
 
 is warnings_of(<<'END'), <<"EXPECTED", 'the line of the input stays';
 use v5.38;

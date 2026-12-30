@@ -10,14 +10,13 @@ use Test2::V0;
 use lib 't/lib';
 use Program;
 
-my @examples = grep { /^Use of uninitialized.* at eg\/order\.pl / } map { s/^    //gmr } read_file('lib/Devel/Pinpoint.pm') =~ /((?:^    .*\n)+)/mg;
-my $program  = read_file('eg/order.pl');
-
-for ([ $examples[0], '-w' ], [ $examples[1], '-MDevel::Pinpoint' ]) {
-    my ($example, $option) = @$_;
-    is warnings_of($program, $option) =~ s/^(?:Hello|It has failed).*\n//gmr, $example =~ s/eg\/order/program/gr, "with $option";
+my $documentation = read_file('lib/Devel/Pinpoint.pm') =~ s/^    //gmr;
+my ($program, $before, $after) = $documentation =~ /^(# app\.pl\n.*?)\n# perl app\.pl\n(.*?)\n# perl -MDevel::Pinpoint app\.pl\n(.*?)\n=/ms;
+for ([ $before, '-w' ], [ $after, '-MDevel::Pinpoint' ]) {
+    my ($printed, $option) = @$_;
+    is warnings_of($program, $option), $printed =~ s/app\.pl/program.pl/r . "Hello Kay, your plan is .\n", "the synopsis with $option";
 }
-is scalar(@examples), 2, 'there are no more';
+is scalar(() = warnings_of(read_file('eg/order.pl')) =~ /^ +\| +\^+ /gm), 3, 'the example';
 
 # Each example of a message runs as a program of its own, with its code on the line that it tells
 my $SETUP = <<'END' =~ s/\n\s*/ /gr;
@@ -28,7 +27,7 @@ my $order = { price => 1200, count => '3 pieces', people => 0, change => -4, ite
 my ($width, $start) = (2, 5);
 open STDOUT, '>', '/dev/null';
 END
-my @messages = grep { / at app\.pl line \d+\.\n/ } map { split /^(?=\S)/m } map { s/^    //gmr } read_file('lib/Devel/Pinpoint.pm') =~ /((?:^    .*\n)+)/mg;
+my @messages = map { s/\n+\z/\n/r } grep { / at app\.pl line \d+\.\n/ } split /^(?=\S)/m, $documentation =~ s/.*^=head2 What it explains//msr;
 for my $message (@messages) {
     my ($line, $code) = $message =~ /^ +(\d+) \| (.*)/m;
     my $printed = warnings_of($SETUP . "\n" x ($line - 1) . "$code\n") =~ s/^It has failed.*\n//gmr;
