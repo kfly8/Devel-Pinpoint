@@ -51,7 +51,8 @@ sub _is_only_one (@operands) { return @operands == 1 && $operands[0]{is_single} 
 # The value of something tied, for example
 sub _is_unknown ($value) { return ref $value eq 'Devel::Pinpoint::Unknown' }
 
-# Perl does not warn about what it has no use for, as in sprintf('%2$s', $x, $y)
+# Perl does not warn about what it has no use for, as in sprintf('%2$s', $x, $y). So all of the format has to be known: a %n
+# or a mistake is not.
 sub _uses_all ($function, $pairs, $left) {
     return 0 if $function->{op} eq 'pack';
     return 1 if $function->{op} !~ /printf|prtf/;
@@ -59,7 +60,7 @@ sub _uses_all ($function, $pairs, $left) {
     return 0 if $first->[0] != $function->{operands}[0] || !defined $first->[1] || ref $first->[1];
     my $format = $first->[1] =~ s/%%//gr;
     my $count  = 0;
-    $count += 1 + ($1 =~ tr/*//) while $format =~ s/%([-+ 0#]*(?:\*?v)?[0-9]*\*?(?:\.[0-9]*\*?)?)[a-zA-Z]//;
+    $count += 1 + ($1 =~ tr/*//) while $format =~ s/%([-+ 0#]*(?:\*?v)?[0-9]*\*?(?:\.[0-9]*\*?)?)(?:hh?|ll?|[qLVztj])?[csdiuoxXeEfFgGaAbBDUO]//;
     return $format !~ /%/ && $count >= @others + @$left;
 }
 
