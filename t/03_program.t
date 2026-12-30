@@ -110,6 +110,31 @@ like warnings_of($program, "-I$library"), qr/line 5\.\n\Q$message\E/, 'not witho
 is warnings_of($program, "-I$library", '-MDevel::Pinpoint', "-MDevel::Pinpoint=$library"), warnings_of($program, "-I$library", "-MDevel::Pinpoint=$library"),
    'the same when it is used twice';
 
+is warnings_of(<<'END'), <<"EXPECTED", 'the line of the input stays';
+use v5.38;
+open my $in, '<', \"one\ntwo\n";
+my $line = <$in>;
+my $none;
+my $sum = $none + 1;
+$sum = 2 + $none;
+print STDERR "read: $.\n";
+END
+$WARNING 5, <\$in> line 1.
+  5 | my \$sum = \$none + 1;
+    |           ^^^^^ undef
+$WARNING 6, <\$in> line 1.
+  6 | \$sum = 2 + \$none;
+    |            ^^^^^ undef
+read: 1
+EXPECTED
+
+is warnings_of(<<'END'), "a warning\n", 'a message comes out whatever happens';
+use v5.38;
+package Broken { sub TIESCALAR { bless [] } sub FETCH { die "broken\n" } }
+tie $., 'Broken';
+warn "a warning\n";
+END
+
 my $ERROR = q(Can't call method "name" on an undefined value at program.pl line);
 
 is warnings_of(<<'END'), <<"EXPECTED", 'an error goes on as before';
