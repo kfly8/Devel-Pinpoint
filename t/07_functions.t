@@ -10,8 +10,20 @@ use Test2::V0;
 use lib 't/lib';
 use Program;
 
-my $SETUP = 'no warnings qw(void redundant); my ($r, $none, @l) = 1; our $global; open my $null, ">", "/dev/null";'
-    . ' my $user = { name => "kay", map { $_ => "30 years" } "a" .. "f" }; my %h; my ($x, $y) = ("text", 2); sub nothing { undef } sub both { (undef, 1) } sub three { 3 }';
+my $SETUP = <<'END' =~ s/\n */ /gr;
+no warnings qw(void redundant);
+package Tied { sub TIESCALAR { bless [] } sub FETCH { 1 } }
+package Text { use overload '""' => sub { '3 pieces' } }
+sub nothing { undef }
+sub both { (undef, 1) }
+sub three { 3 }
+my ($r, $none, @l, %h) = 1;
+my ($x, $y) = ('text', 2);
+my $user = { name => 'kay', map { $_ => '30 years' } 'a' .. 'f' };
+my $object = bless [], 'Text';
+tie my $tied, 'Tied';
+open my $null, '>', '/dev/null';
+END
 
 # With two undefined values there are two warnings, and each has both marks.
 #
@@ -50,6 +62,10 @@ marks_are 'a list' => (
     '$r = sprintf "%d", $user->{height}'              => '$user->{height} is undef',
     '$r = sprintf "%s-%s", $user->{name}, $h{a}'      => '$h{a} is undef',
     'my $text = sprintf "%s-%s", $h{a}, $x'           => '$h{a} is undef',
+    '$r .= sprintf "%s-%s", $x, $h{a}'                => '$h{a} is undef',
+    '$user->{t} .= sprintf "%s-%s", $h{a}, $x'        => '$h{a} is undef',
+    '$r = sprintf("%s-%s", $x, $h{a}) . $x'           => '$h{a} is undef',
+    '$r .= $x . sprintf "%s-%s", $x, $h{a}'           => '$h{a} is undef',
     '$r = sprintf "%s-%d", $user->{name}, $h{a}'      => '$h{a} is undef',
     '$r = sprintf "%d-%d", $l[7], $none'              => '$l[7] is undef, $none is undef, $l[7] is undef, $none is undef',
     '$r = pack "NN", 1, $h{a}'                        => '$h{a} is undef',
@@ -111,5 +127,28 @@ marks_are 'what the program says' => (
     'warn "Use of uninitialized value in warn", "\n"'                    => '',
     'my $text = "Use of uninitialized value in warn at "; warn $text, 1' => '',
 );
+
+# Not all of the operands are used, or there is another one
+marks_are 'no answer is better than a wrong one' => (
+    '$r = sprintf q{%2$d}, $none, $h{a}'                 => '',
+    '$r = sprintf q{%2$d}, 1, $h{a}'                     => '$h{a} is undef',
+    '$r = sprintf "%d", $none, $h{a}'                    => '',
+    '$r = sprintf "%%%d%-*.*f", $h{a}, 1, 2, $none'      => '$h{a} is undef, $none is undef, $h{a} is undef, $none is undef',
+    '$r = sprintf $none, $h{a}'                          => '',
+    '$r = pack "N", $none, $h{a}'                        => '',
+    'substr($x, $h{a}, 1) = $none'                       => '',
+    'substr($x, $h{a}, 1, $none)'                        => '$h{a} is undef, $none is undef, $h{a} is undef, $none is undef',
+    '@l = (undef, (1) x 1000); $r = join ",", @l, $tied' => '',
+    '$r = join ",", @l, $h{a}'                           => '',
+    '$r = join ",", \\$x, $h{a}'                         => '$h{a} is undef',
+    '$r = sprintf "%s %d", $object, "3 pieces"'          => '',
+);
+
+is warnings_of(<<'END'), "asked\nArgument \"bad\" isn't numeric in sprintf at program.pl line 4.\n", 'the code of an object is not called again';
+use v5.38;
+package Name { use overload '""' => sub { say STDERR 'asked'; 'name' } }
+my $name = bless {}, 'Name';
+my $text = sprintf '%2$s %1$d', 'bad', $name;
+END
 
 done_testing;

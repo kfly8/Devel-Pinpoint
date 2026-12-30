@@ -61,12 +61,12 @@ static AV *operands_of(pTHX_ const OP *op, values_t values) {
 
 typedef enum { IS_DEFINED, IS_UNDEFINED, IS_UNKNOWN } state_t;
 
-/* What a tied variable returns is not known before its turn, and to ask it would run its code. $1 can be read. */
 /* A function that could change its operands, such as sprintf, gets an element that does not exist as something that can make it */
 static bool is_missing_element(const SV *value, const MAGIC *magic) {
     return magic->mg_type == PERL_MAGIC_defelem && SvTYPE(value) == SVt_PVLV && LvTARG(value) && !SvRMAGICAL(LvTARG(value));
 }
 
+/* What a tied variable returns is not known before its turn, and to ask it would run its code. $1 can be read. */
 static state_t state_of(pTHX_ SV *value) {
     const MAGIC *magic;
     SV *copy;
@@ -126,15 +126,19 @@ static bool has_operands_on_stack(const OP *op) {
     }
 }
 
-/* s/a/$b/ is one op, and the warning is the same for what it changes and for $b, which is on top of the stack. Before 5.40, perl
- * has taken both off at this time. */
+/* What is put into the text is another operand, and the warning is the same for it. For s/a/$b/ it is on top of the stack. Before
+ * 5.40, perl has taken both off at this time. For substr($text, 0, 1) = $b, which is one op too, it is below the others. */
 static bool has_undefined_replacement(pTHX_ const OP *op, values_t values) {
+    SSize_t place;
+    if (op->op_type == OP_SUBST && cPMOPx(op)->op_pmflags & PMf_CONST) {
 #if PERL_VERSION_GE(5, 40, 0)
-    const SSize_t place = 0;
+        place = 0;
 #else
-    const SSize_t place = op->op_flags & OPf_STACKED ? 2 : 1;
+        place = op->op_flags & OPf_STACKED ? 2 : 1;
 #endif
-    if (op->op_type != OP_SUBST || !(cPMOPx(op)->op_pmflags & PMf_CONST)) return FALSE;
+    }
+    else if (op->op_type == OP_SUBSTR && op->op_private & OPpSUBSTR_REPL_FIRST) place = -(op->op_private & 7);
+    else return FALSE;
     return values.count + place < 1 || state_of(aTHX_ values.top[place]) != IS_DEFINED;
 }
 
@@ -164,10 +168,11 @@ static SSize_t start_of_block(const PERL_SI *info) {
     return i >= 0 ? info->si_cxstack[i].blk_oldsp : 0;
 }
 
-/* A copy of the value, or a reference to nothing when it is not certain */
+/* A copy of the value, or an object of its own class when it is not certain */
 static SV *known_value(pTHX_ SV *value) {
     const state_t state = value && !SvIS_FREED(value) ? state_of(aTHX_ value) : IS_UNKNOWN;
-    return state == IS_UNKNOWN ? newRV_noinc(newSV(0)) : state == IS_UNDEFINED ? newSV(0) : copy_of(aTHX_ value);
+    if (state == IS_UNKNOWN) return sv_bless(newRV_noinc(newSV(0)), gv_stashpvs("Devel::Pinpoint::Unknown", GV_ADD));
+    return state == IS_UNDEFINED ? newSV(0) : copy_of(aTHX_ value);
 }
 
 #define MOST_VALUES 1000
@@ -180,7 +185,10 @@ static void store_values(pTHX_ HV *found, const OP *op, const PERL_SI *info, val
     const bool is_complete = starts_statement(op) && values.count - start <= MOST_VALUES;
     SSize_t count = values.count - start - (is_complete && has_handle);
     AV *list = newAV();
-    if (count > MOST_VALUES) count = MOST_VALUES;
+    if (count > MOST_VALUES) {
+        count = MOST_VALUES;
+        (void)hv_stores(found, "is_truncated", newSViv(1));
+    }
     for (; count > 0; count--) av_push(list, known_value(aTHX_ values.top[1 - count]));
     (void)hv_stores(found, "values", newRV_noinc((SV *)list));
     if (is_complete) (void)hv_stores(found, "is_complete", newSViv(1));
@@ -366,10 +374,11 @@ _interrupted()
     (void)hv_stores(found, "address", newSVuv(PTR2UV(op)));
     if (op->op_type == OP_MULTICONCAT) {
         (void)hv_stores(found, "undefined", newRV_noinc((SV *)undefined_arguments(aTHX_ op, values)));
+        if (op->op_private & OPpMULTICONCAT_FAKE) (void)hv_stores(found, "is_sprintf", newSViv(1));
         (void)hv_stores(found, "constants", newRV_noinc((SV *)constants_of(aTHX_ op)));
     }
-    else if (has_operands_on_stack(op)) store_values(aTHX_ found, op, info, values);
     else if (has_undefined_replacement(aTHX_ op, values)) (void)hv_stores(found, "has_undefined_replacement", newSViv(1));
+    else if (has_operands_on_stack(op)) store_values(aTHX_ found, op, info, values);
     else if ((operands = operands_of(aTHX_ op, values))) (void)hv_stores(found, "operands", newRV_noinc((SV *)operands));
     else if ((dereference = interrupted_dereference(aTHX_ op, info, values)).op) {
         HV *details = newHV();

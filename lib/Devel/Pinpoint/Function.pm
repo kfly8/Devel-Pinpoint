@@ -2,6 +2,7 @@ package Devel::Pinpoint::Function;
 use v5.38;
 use warnings FATAL => 'all';
 use Exporter 'import';
+use Scalar::Util 'blessed';
 
 our @EXPORT_OK = qw(undefined_operands not_numeric_operands);
 
@@ -28,7 +29,7 @@ sub undefined_operands ($function, $interrupted) {
     }
     # The message is about one of them, so an unknown one is only clear when there is no other
     my $unknown_count = @unknown + grep { _is_unknown($_) } @$left;
-    return _placed(@undefined) if !$unknown_count;
+    return _placed(@undefined) if !$unknown_count && (@undefined == 1 || _uses_all($function, $pairs, $left));
     return @undefined + $unknown_count == 1 ? _placed(_noted('undef', @unknown)) : ();
 }
 
@@ -37,17 +38,30 @@ sub not_numeric_operands ($function, $interrupted, $shown, $is_wrong) {
     my @operands = $function->{operands}->@*;
     return _placed(_noted($shown, @operands)) if _is_only_one(@operands);
     my ($pairs, $lists, $left) = _operands_with_values($function, $interrupted) or return;
-    my $is_like_it = sub ($value) { defined $value && (_is_unknown($value) || $is_wrong->("$value")) };
+    # An object may be a number in its own way, and to ask it would run its code
+    my $is_like_it = sub ($value) { defined $value && (blessed $value || !ref $value && $is_wrong->("$value")) };
     # The first one is a text, and so are those for %s, which can look the same
     my @wrong = grep { $is_like_it->($_->[1]) } @$pairs;
-    return if @wrong != 1 || _is_unknown($wrong[0][1]) || $wrong[0][0] == $operands[0] || grep { $is_like_it->($_) } @$left;
+    return if @wrong != 1 || ref $wrong[0][1] || $wrong[0][0] == $operands[0] || grep { $is_like_it->($_) } @$left;
     return _placed(_noted($shown, $wrong[0][0]));
 }
 
 sub _is_only_one (@operands) { return @operands == 1 && $operands[0]{is_single} }
 
 # The value of something tied, for example
-sub _is_unknown ($value) { return ref $value eq 'SCALAR' }
+sub _is_unknown ($value) { return ref $value eq 'Devel::Pinpoint::Unknown' }
+
+# Perl does not warn about what it has no use for, as in sprintf('%2$s', $x, $y)
+sub _uses_all ($function, $pairs, $left) {
+    return 0 if $function->{op} eq 'pack';
+    return 1 if $function->{op} !~ /printf|prtf/;
+    my ($first, @others) = @$pairs;
+    return 0 if $first->[0] != $function->{operands}[0] || !defined $first->[1] || ref $first->[1];
+    my $format = $first->[1] =~ s/%%//gr;
+    my $count  = 0;
+    $count += 1 + ($1 =~ tr/*//) while $format =~ s/%([-+ 0#]*(?:\*?v)?[0-9]*\*?(?:\.[0-9]*\*?)?)[a-zA-Z]//;
+    return $format !~ /%/ && $count >= @others + @$left;
+}
 
 sub _noted ($note, @operands) {
     return map { +{ %$_, note => $note } } @operands;
@@ -72,6 +86,7 @@ sub _operands_with_values ($function, $interrupted) {
     if ($interrupted->{is_complete}) {
         push @first, [ shift @operands, shift @values ] while @operands && $operands[0]{is_single};
     }
+    return if @operands && $interrupted->{is_truncated};
     # What is in front of all the operands does not matter
     @values = () if !@operands;
     return ([ @first, @last ], \@operands, \@values);

@@ -90,7 +90,8 @@ sub _pinpoint ($message, $interrupted) {
     return if !$is_undefined && !defined $not_numeric;
 
     my $operator = _operator_at($interrupted->{address});
-    return _pinpoint_function($message, $interrupted, $not_numeric) if !$operator;
+    # $text .= sprintf('%s', $x) can be a single op, where the .= was
+    return _pinpoint_function($message, $interrupted, $not_numeric) if !$operator || $interrupted->{is_sprintf};
     # The op may be gone, and another one be there now
     return if index($message, " at $operator->{file} line ") < 0;
 
