@@ -3,6 +3,8 @@ use v5.38;
 use warnings FATAL => 'all';
 use Exporter 'import';
 
+use Devel::Pinpoint::Source qw(printable);
+
 our @EXPORT_OK = qw(note_of);
 
 my $NAME = qr/".*?"/s;
@@ -30,10 +32,7 @@ sub note_of ($message, $value) {
     for (@ERRORS) {
         my ($pattern, $describe) = @$_;
         next if $message !~ $pattern;
-        my $note = $describe->($1, $value) // return;
-        # The source is in bytes, too
-        utf8::encode($note) if utf8::is_utf8($note);
-        return $note =~ s/\n/\\n/gr =~ s/([[:cntrl:]])/sprintf '\\x%02x', ord $1/gaer;
+        return printable($describe->($1, $value) // return);
     }
     return;
 }

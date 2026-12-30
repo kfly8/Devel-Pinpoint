@@ -14,6 +14,7 @@ use Devel::Pinpoint::Concatenation qw(arguments_of);
 use Devel::Pinpoint::Dereference qw(note_of);
 use Devel::Pinpoint::Function qw(undefined_operands not_numeric_operands);
 use Devel::Pinpoint::Source qw(operands_of drawing_of text_of);
+use Devel::Pinpoint::Value qw(is_about_value unfit_operands);
 
 XSLoader::load(__PACKAGE__, $VERSION);
 
@@ -75,10 +76,11 @@ sub _modules_in (@directories) {
 # This has to be called in a statement of its own. So has _interrupted, and before any match, as it reads $1.
 sub _drawing_for ($message) {
     return '' if length ref $message;
-    local ($@, $!, $SIG{__DIE__});
+    local ($@, $SIG{__DIE__});
     return eval {
         no warnings qw(numeric uninitialized);    # of an index in $x->[$i]{a}
         my $interrupted = _interrupted();
+        local $!;    # it is 0 from here on, and could be one of the values
         $interrupted && _pinpoint($message, $interrupted);
     } // '';
 }
@@ -87,7 +89,7 @@ sub _pinpoint ($message, $interrupted) {
     return _pinpoint_dereference($message, $interrupted->{dereference}) if $interrupted->{dereference};
     my $is_undefined = $message =~ /\AUse of uninitialized value/;
     my ($not_numeric) = $message =~ $NOT_NUMERIC;
-    return if !$is_undefined && !defined $not_numeric;
+    return _pinpoint_value($message, $interrupted) if !$is_undefined && !defined $not_numeric;
 
     my $operator = _operator_at($interrupted->{address});
     # $text .= sprintf('%s', $x) can be a single op, where the .= was
@@ -110,6 +112,15 @@ sub _pinpoint_function ($message, $interrupted, $not_numeric) {
         : undefined_operands($function, $interrupted);
     return if !@operands;
     return drawing_of($function->{file}, @operands);
+}
+
+# A value that is defined, but cannot be used like this
+sub _pinpoint_value ($message, $interrupted) {
+    return if !is_about_value($message, $interrupted->{op});
+    my $source = _operator_at($interrupted->{address}) // $function_at{ $interrupted->{address} };
+    return if !$source || $source->{op} ne $interrupted->{op} || index($message, " at $source->{file} line ") < 0;
+    my @marks = unfit_operands($message, $source, $interrupted) or return;
+    return drawing_of($source->{file}, @marks);
 }
 
 sub _pinpoint_dereference ($message, $interrupted) {
@@ -270,6 +281,10 @@ C<Can't locate object method>.
 
 =item * Errors of a dereference: C<Not a HASH reference>, C<Can't use an undefined value as an ARRAY reference>, and
 C<Can't use string ("...") as a HASH ref>. In C<< $order->{items}[0]{price} >> it points at the part that is not what it should be.
+
+=item * Values that a function or an operator cannot use: C<Illegal division by zero>, C<Wide character in print>,
+C<substr outside of string>, C<Negative repeat count does nothing>, C<Can't take sqrt of -5>, C<Illegal hexadecimal digit>, and
+C<Missing argument in sprintf> or C<Redundant argument in sprintf>.
 
 =back
 

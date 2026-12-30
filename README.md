@@ -52,6 +52,9 @@ Also when `use warnings FATAL => 'all'` turns them into errors.
 `Can't locate object method`.
 - Errors of a dereference: `Not a HASH reference`, `Can't use an undefined value as an ARRAY reference`, and
 `Can't use string ("...") as a HASH ref`. In `$order->{items}[0]{price}` it points at the part that is not what it should be.
+- Values that a function or an operator cannot use: `Illegal division by zero`, `Wide character in print`,
+`substr outside of string`, `Negative repeat count does nothing`, `Can't take sqrt of -5`, `Illegal hexadecimal digit`, and
+`Missing argument in sprintf` or `Redundant argument in sprintf`.
 
 ## In a program
 
