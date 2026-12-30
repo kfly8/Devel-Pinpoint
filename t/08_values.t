@@ -9,6 +9,7 @@ use Test2::V0;
 
 use lib 't/lib';
 use Program;
+use Devel::Pinpoint::Function qw(conversions_in);
 
 my $SETUP = <<'END' =~ s/\n */ /gr;
 no warnings qw(void);
@@ -109,6 +110,8 @@ marks_are 'a number that a function does not take' => (
     'try { $r = hex $user->{wide} }' => '$user->{wide} has U+3042',
     '$r = hex $user->{color}' => '$user->{color} is "#ff0000"',
     '$r = oct($user->{name}) + 1' => '',
+    '$r = hex "$user->{color}\n"' => '"$user->{color}\n" is "#ff0000\n"',
+    'try { no warnings; $r = log $user->{wide} }' => qq{\$user->{wide} is "\xe3\x81\x82\xe3\x81\x84"},
     '$r = oct "0b12"' => '',
 );
 
@@ -123,5 +126,19 @@ marks_are 'a format' => (
     '$r = sprintf q{%2$s}, $user->{name}'                   => '',
     'printf $null "%s-%s\n", $user->{name}'                 => '"%s-%s\n" needs 2 values, gets 1',
 );
+
+subtest 'perl has nothing to say about a format with as many values as it is known to need' => sub {
+    my ($known, @wrong) = 0;
+    for my $size ('', qw(h hh l ll q L V z t j)) {
+        for my $format (map { ("%$size$_", "%*.2$size$_", "%v$size$_") } 'a' .. 'z', 'A' .. 'Z') {
+            my $uses = conversions_in($format) // next;
+            $known++;
+            local $SIG{__WARN__} = sub { push @wrong, "$format: $_[0]" };
+            my $text             = sprintf $format, (1) x @$uses;
+        }
+    }
+    is \@wrong, [];
+    cmp_ok $known, '>', 300;
+};
 
 done_testing;

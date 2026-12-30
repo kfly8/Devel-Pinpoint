@@ -66,7 +66,7 @@ sub _uses_all ($function, $pairs, $left) {
 sub conversions_in ($format) {
     return if !defined $format || ref $format;
     my @uses;
-    while ($format =~ /\G[^%]*+%(?:%|([-+ 0#]*(\*?v)?(?:[0-9]+|\*)?(\.(?:[0-9]+|\*)?)?)(?:hh?|ll?|[qLVztj])?([csdiuoxXeEfFgGaAbBDUO]))/gc) {
+    while ($format =~ /\G[^%]*+%(?:%|([-+ 0#]*(\*?v)?(?:[0-9]+|\*)?(\.(?:[0-9]+|\*)?)?)(?|(?:hh?|ll?|[qLVztj])?([csdiuoxXbBDUO])|(?:ll?|[qLV])?([aAeEfFgG])))/gc) {
         my ($how, $vector, $precision, $letter) = ($1, $2, $3, $4);
         next if !defined $letter;    # %%
         push @uses, ('*') x ($how =~ tr/*//), _use_of($letter, $vector, $precision) // return;

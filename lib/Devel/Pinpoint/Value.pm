@@ -5,7 +5,7 @@ use Exporter 'import';
 use Scalar::Util qw(blessed looks_like_number);
 
 use Devel::Pinpoint::Function qw(operands_with_values conversions_in noted placed);
-use Devel::Pinpoint::Source qw(operands_of text_of);
+use Devel::Pinpoint::Source qw(operands_of text_of printable);
 
 our @EXPORT_OK = qw(is_about_value unfit_operands);
 
@@ -143,7 +143,7 @@ sub _format_or_unused ($function, $interrupted, $problem, @) {
 
 sub _shown_at ($operand, $value) {
     return if ref $value;
-    return placed(noted(_shown($value), $operand));
+    return placed(noted(printable(_shown($value)), $operand));
 }
 
 my $MOST_CHARACTERS = 40;

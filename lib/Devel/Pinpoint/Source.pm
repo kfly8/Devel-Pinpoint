@@ -3,7 +3,7 @@ use v5.38;
 use warnings FATAL => 'all';
 use Exporter 'import';
 
-our @EXPORT_OK = qw(lines_of text_of operands_of drawing_of);
+our @EXPORT_OK = qw(lines_of text_of operands_of drawing_of printable);
 
 # A range is { line, column, end_line, end_column }, as B::SourceMap has them: the columns are in bytes, from 0
 
@@ -64,6 +64,12 @@ sub drawing_of ($file, @marks) {
         $last = $mark->{line};
     }
     return $drawing;
+}
+
+# A note with the text of a value, on one line, and in bytes as the source is
+sub printable ($note) {
+    utf8::encode($note) if utf8::is_utf8($note);
+    return $note =~ s/\n/\\n/gr =~ s/([[:cntrl:]])/sprintf '\\x%02x', ord $1/gaer;
 }
 
 # As wide as the text in a terminal
