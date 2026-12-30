@@ -17,7 +17,7 @@ my $RIGHT_OF_MODULUS  = [ qr/\AIllegal modulus zero at / => \&_right_operand ];
 my $ROOT              = [ qr/\ACan't take (?:sqrt|log) of (\S+) at / => \&_only_operand ];
 my $CHARACTER         = [ qr/\A(?:Invalid negative number \((\S+)\) in|Cannot) chr (?:(\S+) )?at / => \&_only_operand ];
 my $DIGITS            = [
-    qr/\A(?:Illegal \w+ digit '.*?' ignored|Integer overflow in \w+ number|\w+ number > \w+ non-portable) at /s => \&_only_operand,
+    qr/\A(?:Illegal \w+ digit '.*?' ignored|Integer overflow in \w+ number|\w+ number > \w+ non-portable) at /s => \&_only_text,
 ];
 my $WIDE   = [ qr/\AWide character in (?:print|say|printf|hex|oct) at / => \&_wide_operands ];
 my $FORMAT = [ qr/\A(Missing|Redundant) argument in s?printf at / => \&_format_or_unused ];
@@ -62,20 +62,25 @@ sub _right_operand ($operator, $interrupted, @) {
     return _shown_at($ranges[1], $values->[1]);
 }
 
-# The message has the number, but not a text such as "0x1g"
 sub _only_operand ($function, $interrupted, $number = undef, @) {
     my ($operand, @others) = $function->{operands}->@*;
-    return if @others || !$operand->{is_single};
-    return placed(noted($number, $operand)) if defined $number;
-    return _shown_at($operand, $interrupted->{values}[-1]);
+    my @values = ($interrupted->{values} // [])->@*;
+    return if @others || !$operand->{is_single} || !@values;
+    # The number of an object or of something tied is only known from the message
+    return ref $values[-1] ? defined $number ? placed(noted($number, $operand)) : () : _shown_at($operand, $values[-1]);
+}
+
+sub _only_text ($function, $interrupted, @) {
+    my $value = ($interrupted->{values} // [])->[-1] // return;
+    return ref $value ? () : _only_operand($function, { values => ["$value"] });
 }
 
 sub _wide_operands ($function, $interrupted, @) {
-    # Something is printed that is no operand
-    return if $function->{op} =~ /\A(?:print|say)\z/ && grep { _is_wide($_) } $,, $\;
+    return if _has_wide_separator($function->{op});
     my ($pairs, $lists, $left) = operands_with_values($function, $interrupted) or return;
     # The text of an object is not known
     return if grep { blessed $_ } @$left, map { $_->[1] } @$pairs;
+    $pairs = _printed($function, $pairs, $lists, $left) // return if $function->{op} eq 'prtf';
     my @wide = map { noted(_note_of_wide($_->[1]), $_->[0]) } grep { _is_wide($_->[1]) } @$pairs;
     if (my ($first) = grep { _is_wide($_) } @$left) {
         # It is in a list, and there has to be only one
@@ -83,6 +88,24 @@ sub _wide_operands ($function, $interrupted, @) {
         push @wide, noted(_note_of_wide($first), @$lists);
     }
     return placed(@wide);
+}
+
+# Between the operands of a print or a say is $, and a print has $\ behind them. To read a tied one would run its code.
+sub _has_wide_separator ($op) {
+    my @separators = ($op =~ /\A(?:print|say)\z/ ? \$, : (), $op eq 'print' ? \$\ : ());
+    return scalar grep { tied $$_ || _is_wide($$_) } @separators;
+}
+
+# The operands with the text that a printf writes: the format, and those for a plain %s. A %c makes another character of its value, and
+# a %.3s can leave the wide one out, so there is no answer with these.
+sub _printed ($function, $pairs, $lists, $left) {
+    my ($format, @others) = @$pairs;
+    return if $format->[0] != $function->{operands}[0];
+    my $uses = conversions_in($format->[1]) // return;
+    return if grep { $_ eq '?' } @$uses;
+    return [ $format, @others[ grep { ($uses->[$_] // '') eq 's' } 0 .. $#others ] ] if !@$lists;
+    # Which value a conversion gets depends on the length of the list
+    return @$uses < @others + @$left || (grep { $_ ne 's' } @$uses) ? undef : $pairs;
 }
 
 sub _is_wide ($value) { return defined $value && !ref $value && $value =~ /[^\x00-\xFF]/ }
@@ -109,7 +132,8 @@ sub _format_or_unused ($function, $interrupted, $problem, @) {
     my ($pairs, $lists, $left) = operands_with_values($function, $interrupted) or return;
     my ($format, @others)      = @$pairs;
     return if $format->[0] != $function->{operands}[0] || @$lists && !$interrupted->{is_complete};
-    my $wanted = conversions_in($format->[1]) // return;
+    my $uses   = conversions_in($format->[1]) // return;
+    my $wanted = @$uses;
     my $given  = @others + @$left;
     return if $problem eq 'Missing' ? $wanted <= $given : $wanted >= $given;
     return placed(noted('not used', map { $_->[0] } @others[ $wanted .. $#others ])) if $problem eq 'Redundant' && !@$lists;
@@ -126,6 +150,7 @@ my $MOST_CHARACTERS = 40;
 sub _shown ($value) {
     return 'undef' if !defined $value;
     return "$value" if looks_like_number($value) && $value !~ /\s/;
+    return 0 + $value if Devel::Pinpoint::_has_number($value);
     return length $value > $MOST_CHARACTERS ? '"' . substr($value, 0, $MOST_CHARACTERS) . '"...' : qq{"$value"};
 }
 

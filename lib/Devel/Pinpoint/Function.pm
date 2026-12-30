@@ -39,7 +39,7 @@ sub not_numeric_operands ($function, $interrupted, $shown, $is_wrong) {
     return placed(noted($shown, @operands)) if _is_only_one(@operands);
     my ($pairs, $lists, $left) = operands_with_values($function, $interrupted) or return;
     # An object may be a number in its own way, and to ask it would run its code
-    my $is_like_it = sub ($value) { defined $value && (blessed $value || !ref $value && $is_wrong->("$value")) };
+    my $is_like_it = sub ($value) { defined $value && (blessed $value || !ref $value && !Devel::Pinpoint::_has_number($value) && $is_wrong->("$value")) };
     # The first one is a text, and so are those for %s, which can look the same
     my @wrong = grep { $is_like_it->($_->[1]) } @$pairs;
     return if @wrong != 1 || ref $wrong[0][1] || $wrong[0][0] == $operands[0] || grep { $is_like_it->($_) } @$left;
@@ -57,16 +57,22 @@ sub _uses_all ($function, $pairs, $left) {
     return 1 if $function->{op} !~ /printf|prtf/;
     my ($format, @others) = @$pairs;
     return 0 if $format->[0] != $function->{operands}[0];
-    return (conversions_in($format->[1]) // -1) >= @others + @$left;
+    my $uses = conversions_in($format->[1]) // return 0;
+    return @$uses >= @others + @$left;
 }
 
-# How many values a format uses, one after the other. All of it has to be known: %2$s, %n or a mistake is not.
+# What a format uses its values for, one after the other: 's' for a plain %s, 'number' for one such as %5.2f, '*' for a width, and
+# '?' for the others. All of the format has to be known: %2$s, %n or a mistake is not.
 sub conversions_in ($format) {
     return if !defined $format || ref $format;
-    my $rest  = $format =~ s/%%//gr;
-    my $count = 0;
-    $count += 1 + ($1 =~ tr/*//) while $rest =~ s/%([-+ 0#]*(?:\*?v)?[0-9]*\*?(?:\.[0-9]*\*?)?)(?:hh?|ll?|[qLVztj])?[csdiuoxXeEfFgGaAbBDUO]//;
-    return $rest =~ /%/ ? undef : $count;
+    my @uses;
+    while ($format =~ /\G[^%]*+%(?:%|([-+ 0#]*(\*?v)?(?:[0-9]+|\*)?(\.(?:[0-9]+|\*)?)?)(?:hh?|ll?|[qLVztj])?([csdiuoxXeEfFgGaAbBDUO]))/gc) {
+        my ($how, $vector, $precision, $letter) = ($1, $2, $3, $4);
+        next if !defined $letter;
+        my $is_other = $vector || $letter eq 'c' || $letter eq 's' && $precision;
+        push @uses, ('*') x ($how =~ tr/*//), $is_other ? '?' : $letter eq 's' ? 's' : 'number';
+    }
+    return $format =~ /\G[^%]*\z/ ? \@uses : undef;
 }
 
 # The operands with a note

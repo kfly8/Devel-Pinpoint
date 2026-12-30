@@ -120,7 +120,8 @@ static AV *constants_of(pTHX_ const OP *op) {
 static bool has_operands_on_stack(const OP *op) {
     switch (op->op_type) {
         case OP_PRINT: case OP_SAY: case OP_PRTF: case OP_SPRINTF: case OP_JOIN: case OP_PACK: case OP_DIE: case OP_WARN:
-        case OP_SUBSTR: case OP_INDEX: case OP_RINDEX: case OP_HEX: case OP_OCT: return TRUE;
+        case OP_SUBSTR: case OP_INDEX: case OP_RINDEX: case OP_HEX: case OP_OCT:
+        case OP_SQRT: case OP_LOG: case OP_CHR: return TRUE;
         /* What the optimizer makes of substr($x, 0, $length) */
         default: return strEQ(PL_op_name[op->op_type], "substr_left");
     }
@@ -168,11 +169,11 @@ static SSize_t start_of_block(const PERL_SI *info) {
     return i >= 0 ? info->si_cxstack[i].blk_oldsp : 0;
 }
 
-/* A copy of the value, or an object of its own class when it is not certain */
+/* A copy of the value, with its text and its number, or an object of its own class when it is not certain */
 static SV *known_value(pTHX_ SV *value) {
     const state_t state = value && !SvIS_FREED(value) ? state_of(aTHX_ value) : IS_UNKNOWN;
     if (state == IS_UNKNOWN) return sv_bless(newRV_noinc(newSV(0)), gv_stashpvs("Devel::Pinpoint::Unknown", GV_ADD));
-    return state == IS_UNDEFINED ? newSV(0) : copy_of(aTHX_ value);
+    return state == IS_UNDEFINED ? newSV(0) : newSVsv_nomg(value);
 }
 
 #define MOST_VALUES 1000
@@ -356,6 +357,14 @@ static SV *text_of(pTHX_ SV *value) {
 MODULE = Devel::Pinpoint  PACKAGE = Devel::Pinpoint
 
 PROTOTYPES: DISABLE
+
+# Whether perl takes the number of this value, and does not look at its text, as for $!
+bool
+_has_number(SV *value)
+  CODE:
+    RETVAL = cBOOL(SvNIOK(value));
+  OUTPUT:
+    RETVAL
 
 # { op, address } of the op that was running, with { operands }, { undefined, constants } or { dereference => { address, step, kind, text } }
 SV *

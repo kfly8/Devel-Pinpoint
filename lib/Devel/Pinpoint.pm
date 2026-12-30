@@ -76,10 +76,11 @@ sub _modules_in (@directories) {
 # This has to be called in a statement of its own. So has _interrupted, and before any match, as it reads $1.
 sub _drawing_for ($message) {
     return '' if length ref $message;
-    local ($@, $!, $SIG{__DIE__});
+    local ($@, $SIG{__DIE__});
     return eval {
         no warnings qw(numeric uninitialized);    # of an index in $x->[$i]{a}
         my $interrupted = _interrupted();
+        local $!;    # it is 0 from here on, and could be one of the values
         $interrupted && _pinpoint($message, $interrupted);
     } // '';
 }
