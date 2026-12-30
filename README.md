@@ -6,14 +6,14 @@ Devel::Pinpoint - Point at the value that a warning or an error is about
 # SYNOPSIS
 
 ```
-# Point into app.pl
-perl -MDevel::Pinpoint app.pl
-
-# And into the modules in lib
-perl -Ilib -MDevel::Pinpoint=lib app.pl
+# Point into app.pl, and into the modules in lib
+perl -Ilib -MDevel::Pinpoint app.pl
 
 # While testing
-PERL5OPT=-MDevel::Pinpoint=lib prove -l
+PERL5OPT=-MDevel::Pinpoint prove -l
+
+# Also into the modules in other directories
+perl -Ilib -It/lib -MDevel::Pinpoint=t/lib app.pl
 ```
 
 # DESCRIPTION
@@ -170,10 +170,11 @@ All of them are also explained when `use warnings FATAL => 'all'` turns a warnin
 
 ```perl
 use Devel::Pinpoint;
-use Devel::Pinpoint 'lib';
+use Devel::Pinpoint 't/lib';
 ```
 
-This points into what comes after it in the program, and into the modules in these directories that are loaded later.
+This points into what comes after it in the program, and into the modules that are loaded later from `lib` in the current
+directory, and from the directories that are named.
 
 # LIMITATIONS
 

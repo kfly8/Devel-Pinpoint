@@ -5,6 +5,7 @@ A program does the same as without this module, and the messages always come out
 =cut
 
 use v5.38;
+use Cwd qw(getcwd);
 use Test2::V0;
 
 use lib 't/lib';
@@ -105,7 +106,24 @@ $message \$none in addition (+) at program.pl line 4.
   4 | my \$none; my \$n = \$none + Total::of({ price => 1, count => 1 });
     |                   ^^^^^ undef
 EXPECTED
-like warnings_of($program, "-I$library"), qr/line 5\.\n\Q$message\E/, 'not without the directory';
+like warnings_of($program, "-I$library", '-MDevel::Pinpoint'), qr/line 5\.\n\Q$message\E/, 'not without the directory';
+
+my $current = getcwd();
+chdir "$library/.." or die $!;
+rename 'lib', 'plugins' or die $!;
+my $explained = warnings_of($program, '-Iplugins', '-MDevel::Pinpoint=plugins') =~ s/plugins/lib/gr;
+like $explained, qr/line 5\.\n  5 \| sub of/, 'a directory that is named';
+symlink 'plugins', 'lib' or die $!;
+is warnings_of($program, '-Ilib', '-MDevel::Pinpoint'), $explained, 'lib is a link';
+unlink 'lib' or die $!;
+rename 'plugins', 'lib' or die $!;
+is warnings_of($program, '-Ilib', '-MDevel::Pinpoint'), $explained, 'lib does not have to be named';
+is warnings_of($program, '-Ilib', '-MDevel::Pinpoint=lib'), $explained, 'lib can be named';
+is warnings_of($program, "-I$library", '-MDevel::Pinpoint'), $explained, 'also with its whole path, as prove -l does';
+mkdir 'lib/closed', 0 or die $!;
+is warnings_of($program, '-Ilib', '-MDevel::Pinpoint=missing'), $explained, 'directories that are missing or cannot be read';
+rmdir 'lib/closed' or die $!;
+chdir $current or die $!;
 
 is warnings_of($program, "-I$library", '-MDevel::Pinpoint', "-MDevel::Pinpoint=$library"), warnings_of($program, "-I$library", "-MDevel::Pinpoint=$library"),
    'the same when it is used twice';

@@ -28,6 +28,7 @@ my %chain_from;    # the dereferences in $x->{a}[0]{b}, by the address of the in
 
 sub import ($class, @directories) {
     my $is_first = !@paths;
+    unshift @directories, 'lib' if $is_first && -d 'lib';
     push @paths, $is_first ? $0 : (), _modules_in(@directories);
     if (!$is_first) {
         _index_operators() if @directories;
@@ -68,7 +69,9 @@ sub _handler_in ($handler) {
 
 sub _modules_in (@directories) {
     my @found;
-    File::Find::find({ no_chdir => 1, wanted => sub { push @found, $_ if /\.pm\z/ } }, @directories) if @directories;
+    # A program can start others with the same options, where these directories do not exist or cannot be read
+    no warnings 'File::Find';
+    File::Find::find({ no_chdir => 1, follow_fast => 1, follow_skip => 2, wanted => sub { push @found, $_ if /\.pm\z/ } }, @directories) if @directories;
     return @found;
 }
 
@@ -237,14 +240,14 @@ Devel::Pinpoint - Point at the value that a warning or an error is about
 
 =head1 SYNOPSIS
 
-    # Point into app.pl
-    perl -MDevel::Pinpoint app.pl
-
-    # And into the modules in lib
-    perl -Ilib -MDevel::Pinpoint=lib app.pl
+    # Point into app.pl, and into the modules in lib
+    perl -Ilib -MDevel::Pinpoint app.pl
 
     # While testing
-    PERL5OPT=-MDevel::Pinpoint=lib prove -l
+    PERL5OPT=-MDevel::Pinpoint prove -l
+
+    # Also into the modules in other directories
+    perl -Ilib -It/lib -MDevel::Pinpoint=t/lib app.pl
 
 =head1 DESCRIPTION
 
@@ -383,9 +386,10 @@ All of them are also explained when C<< use warnings FATAL => 'all' >> turns a w
 =head2 In a program
 
     use Devel::Pinpoint;
-    use Devel::Pinpoint 'lib';
+    use Devel::Pinpoint 't/lib';
 
-This points into what comes after it in the program, and into the modules in these directories that are loaded later.
+This points into what comes after it in the program, and into the modules that are loaded later from F<lib> in the current
+directory, and from the directories that are named.
 
 =head1 LIMITATIONS
 
