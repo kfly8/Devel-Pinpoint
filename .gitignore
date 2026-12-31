@@ -29,7 +29,8 @@ cover_db/
 MYMETA.*
 
 /Devel-Pinpoint-*
-lib/Devel/Pinpoint.c
+/Pinpoint.c
+/Pinpoint.bs
 
 cpanfile.snapshot
 /.camello-cache/
